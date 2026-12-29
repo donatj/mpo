@@ -75,11 +75,16 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Error creating output file: %v\n", err)
 			os.Exit(1)
 		}
-		defer f.Close()
 	}
 
 	if err = jpeg.Encode(f, img, nil); err != nil {
 		fmt.Fprintf(os.Stderr, "Error encoding JPEG: %v\n", err)
 		os.Exit(1)
+	}
+	if *output != "-" {
+		if err := f.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "Error closing output file: %v\n", err)
+			os.Exit(1)
+		}
 	}
 }

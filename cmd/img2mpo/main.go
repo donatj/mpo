@@ -71,12 +71,17 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Error creating output file: %v\n", err)
 			os.Exit(1)
 		}
-		defer f.Close()
 	}
 
 	err := mpo.EncodeAll(f, &mpo.MPO{Image: images}, &jpeg.Options{Quality: *quality})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error encoding MPO: %v\n", err)
 		os.Exit(1)
+	}
+	if *output != "-" {
+		if err := f.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "Error closing output file: %v\n", err)
+			os.Exit(1)
+		}
 	}
 }
