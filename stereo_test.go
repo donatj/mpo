@@ -68,6 +68,50 @@ func TestConvertToAnaglyph_UnsupportedCount(t *testing.T) {
 	}
 }
 
+func TestConvertToAnaglyph_RedGreen(t *testing.T) {
+	black := color.RGBA{0, 0, 0, 255}
+	white := color.RGBA{255, 255, 255, 255}
+	tests := []struct {
+		name        string
+		left, right color.RGBA
+		redGreen    color.RGBA
+		greenRed    color.RGBA
+	}{
+		{"black", black, black, black, black},
+		{"left white", white, black, color.RGBA{255, 0, 0, 255}, color.RGBA{0, 255, 0, 255}},
+		{"right white", black, white, color.RGBA{0, 255, 0, 255}, color.RGBA{255, 0, 0, 255}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			left := image.NewRGBA(image.Rect(0, 0, 1, 1))
+			left.Set(0, 0, tc.left)
+			right := image.NewRGBA(image.Rect(0, 0, 1, 1))
+			right.Set(0, 0, tc.right)
+			m := &mpo.MPO{Image: []image.Image{left, right}}
+
+			for _, format := range []struct {
+				name    string
+				convert func() (image.Image, error)
+				want    color.RGBA
+			}{
+				{"red-green", func() (image.Image, error) { return m.ConvertToAnaglyph(mpo.RedGreen) }, tc.redGreen},
+				{"green-red", func() (image.Image, error) { return m.ConvertToAnaglyph(mpo.GreenRed) }, tc.greenRed},
+			} {
+				t.Run(format.name, func(t *testing.T) {
+					got, err := format.convert()
+					if err != nil {
+						t.Fatal(err)
+					}
+					if pixel := color.RGBAModel.Convert(got.At(0, 0)); pixel != format.want {
+						t.Errorf("pixel = %v, want %v", pixel, format.want)
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestConvertToAnaglyph_LuminanceCoefficients(t *testing.T) {
 	tests := []struct {
 		name  string
