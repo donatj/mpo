@@ -121,23 +121,35 @@ func TestMPOExtractCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, format := range []string{"sequential-jpg", "tar"} {
+	for _, format := range []string{"sequential-jpg", "tar", "tar-"} {
 		t.Run("multiple inputs "+format, func(t *testing.T) {
 			workdir := t.TempDir()
 			cmd := exec.Command(binary, "-format", format, input, secondInput)
 			cmd.Dir = workdir
-			if output, err := cmd.CombinedOutput(); err != nil {
-				t.Fatalf("mpoextract: %v\n%s", err, output)
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			output, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("mpoextract: %v\n%s", err, stderr.String())
 			}
 
 			var images [][]byte
-			if format == "tar" {
-				f, err := os.Open(filepath.Join(workdir, "output.tar"))
-				if err != nil {
-					t.Fatal(err)
+			if format == "tar" || format == "tar-" {
+				if format == "tar" {
+					if len(output) != 0 {
+						t.Fatalf("unexpected standard output: %d bytes", len(output))
+					}
+					output, err = os.ReadFile(filepath.Join(workdir, "output.tar"))
+					if err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					entries, err := os.ReadDir(workdir)
+					if err != nil || len(entries) != 0 {
+						t.Fatalf("unexpected output files: %v, %v", entries, err)
+					}
 				}
-				defer f.Close()
-				archive := tar.NewReader(f)
+				archive := tar.NewReader(bytes.NewReader(output))
 				for i := 1; i <= 4; i++ {
 					header, err := archive.Next()
 					if err != nil {
@@ -156,6 +168,9 @@ func TestMPOExtractCommand(t *testing.T) {
 					t.Fatalf("expected end of archive, got %v", err)
 				}
 			} else {
+				if len(output) != 0 {
+					t.Fatalf("unexpected standard output: %d bytes", len(output))
+				}
 				for i := 1; i <= 4; i++ {
 					data, err := os.ReadFile(filepath.Join(workdir, fmt.Sprintf("output.%d.jpg", i)))
 					if err != nil {
@@ -196,6 +211,39 @@ func TestMPOExtractCommand(t *testing.T) {
 		data, err := os.ReadFile(filepath.Join(workdir, "output.tar"))
 		if err != nil || len(data) < 1024 || !bytes.Equal(data[len(data)-1024:], make([]byte, 1024)) {
 			t.Fatalf("archive was not finalized: %v", err)
+		}
+	})
+
+	t.Run("tar standard output keeps errors separate", func(t *testing.T) {
+		workdir := t.TempDir()
+		missing := filepath.Join(dir, "missing.mpo")
+		cmd := exec.Command(binary, "-format", "tar-", input, missing)
+		cmd.Dir = workdir
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err == nil || !bytes.Contains(stderr.Bytes(), []byte("missing.mpo")) {
+			t.Fatalf("expected input error, got %v: %s", err, stderr.String())
+		}
+		archive := tar.NewReader(bytes.NewReader(stdout.Bytes()))
+		var images [][]byte
+		for i := 0; i < 3; i++ {
+			if _, err := archive.Next(); err != nil {
+				t.Fatalf("read entry %d: %v", i+1, err)
+			}
+			data, err := io.ReadAll(archive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			images = append(images, data)
+		}
+		if _, err := archive.Next(); err != io.EOF {
+			t.Fatalf("expected end of archive, got %v", err)
+		}
+		checkExtractedImages(t, source, images)
+		entries, err := os.ReadDir(workdir)
+		if err != nil || len(entries) != 0 {
+			t.Fatalf("unexpected output files: %v, %v", entries, err)
 		}
 	})
 

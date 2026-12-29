@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	format := flag.String("format", "sequential-jpg", "Output format [sequential-jpg|tar]")
+	format := flag.String("format", "sequential-jpg", "Output format [sequential-jpg|tar|tar-]")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: %s [options] <mpofile> [<mpofile> ...]\n\n", os.Args[0])
 		fmt.Fprintln(os.Stderr, "Extract JPEG images from one or more MPO files.")
@@ -23,7 +23,7 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if *format != "sequential-jpg" && *format != "tar" {
+	if *format != "sequential-jpg" && *format != "tar" && *format != "tar-" {
 		fmt.Fprintf(os.Stderr, "Error: Unknown format: %s\n", *format)
 		os.Exit(1)
 	}
@@ -33,7 +33,9 @@ func main() {
 	case "sequential-jpg":
 		err = writeSequential(flag.Args())
 	case "tar":
-		err = writeTar(flag.Args())
+		err = writeTar(flag.Args(), false)
+	case "tar-":
+		err = writeTar(flag.Args(), true)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -103,16 +105,23 @@ func writeSequential(paths []string) error {
 	})
 }
 
-func writeTar(paths []string) error {
-	const name = "output.tar"
+func writeTar(paths []string, stdout bool) error {
+	name := "output.tar"
+	if stdout {
+		name = "standard output"
+	}
 	var f *os.File
 	var tw *tar.Writer
 	err := forEachFrame(paths, func(index int, image mpo.JPEGFrame) error {
 		if tw == nil {
-			var err error
-			f, err = os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
-			if err != nil {
-				return fmt.Errorf("creating %s: %w", name, err)
+			if stdout {
+				f = os.Stdout
+			} else {
+				var err error
+				f, err = os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
+				if err != nil {
+					return fmt.Errorf("creating %s: %w", name, err)
+				}
 			}
 			tw = tar.NewWriter(f)
 		}
@@ -131,8 +140,10 @@ func writeTar(paths []string) error {
 	if closeErr := tw.Close(); err == nil && closeErr != nil {
 		err = fmt.Errorf("finishing %s: %w", name, closeErr)
 	}
-	if closeErr := f.Close(); err == nil && closeErr != nil {
-		err = fmt.Errorf("closing %s: %w", name, closeErr)
+	if !stdout {
+		if closeErr := f.Close(); err == nil && closeErr != nil {
+			err = fmt.Errorf("closing %s: %w", name, closeErr)
+		}
 	}
 	return err
 }
