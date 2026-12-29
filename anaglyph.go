@@ -21,6 +21,12 @@ const (
 
 	// GreenRed is Green on left eye, red on right
 	GreenRed
+
+	// GreenMagenta is green on the left eye, magenta on the right.
+	GreenMagenta
+
+	// MagentaGreen is magenta on the left eye, green on the right.
+	MagentaGreen
 )
 
 // ErrInvalidImageCount indicates that incorrect number of images were found
@@ -94,6 +100,20 @@ func (m *MPO) ConvertToAnaglyph(ct colorType) (image.Image, error) {
 					R: uint16(rgs),
 					G: uint16(lgs),
 					B: 65535 / 2,
+					A: 65535,
+				}
+			case GreenMagenta:
+				c = color.RGBA64{
+					R: uint16(rr),
+					G: uint16(lgs),
+					B: uint16(rb),
+					A: 65535,
+				}
+			case MagentaGreen:
+				c = color.RGBA64{
+					R: uint16(lr),
+					G: uint16(rgs),
+					B: uint16(lb),
 					A: 65535,
 				}
 			default:

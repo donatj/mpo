@@ -11,7 +11,7 @@ The library and CLI can:
 - **Decode** an MPO into individual JPEG frames.
 - **Encode** multiple JPEG frames into an MPO.
 - **Convert** an MPO to a stereoscopic (side-by-side) JPEG.
-- **Create** anaglyph images (red–cyan, cyan–red, red–green, green–red).
+- **Create** anaglyph images (red–cyan, cyan–red, red–green, green–red, green–magenta, magenta–green).
 
 A Web UI for converting MPO to JPEG is available at:
 
@@ -62,7 +62,7 @@ Convert a Multi-Picture Object (MPO) file to an image.
 Use - to read from standard input.
 
   -format string
-        Output format [stereo|stereo-reverse|red-cyan|cyan-red|red-green|green-red] (default "stereo")
+        Output format [stereo|stereo-reverse|red-cyan|cyan-red|red-green|green-red|green-magenta|magenta-green] (default "stereo")
   -help
         Displays this text
   -image-format string
