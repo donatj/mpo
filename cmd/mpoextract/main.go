@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"iter"
 	"os"
 
 	"github.com/donatj/mpo"
@@ -43,39 +44,40 @@ func main() {
 	}
 }
 
-func forEachFrame(paths []string, write func(int, mpo.JPEGFrame) error) error {
-	index := 0
-	for _, path := range paths {
-		if err := extractFile(path, func(frame mpo.JPEGFrame) error {
-			index++
-			return write(index, frame)
-		}); err != nil {
-			return err
+// frames keeps each input open while yielding its frames.
+func frames(paths []string) iter.Seq2[mpo.JPEGFrame, error] {
+	return func(yield func(mpo.JPEGFrame, error) bool) {
+		for _, path := range paths {
+			if !yieldFile(path, yield) {
+				return
+			}
 		}
 	}
-	return nil
 }
 
-func extractFile(path string, write func(mpo.JPEGFrame) error) error {
+func yieldFile(path string, yield func(mpo.JPEGFrame, error) bool) bool {
 	input, err := os.Open(path)
 	if err != nil {
-		return fmt.Errorf("opening %s: %w", path, err)
+		yield(nil, fmt.Errorf("opening %s: %w", path, err))
+		return false
 	}
 	defer input.Close()
 
 	images, err := mpo.ExtractAll(input)
 	if err != nil {
-		return fmt.Errorf("reading %s: %w", path, err)
+		yield(nil, fmt.Errorf("reading %s: %w", path, err))
+		return false
 	}
 	if len(images) == 0 {
-		return fmt.Errorf("no images found in %s", path)
+		yield(nil, fmt.Errorf("no images found in %s", path))
+		return false
 	}
 	for _, image := range images {
-		if err := write(image); err != nil {
-			return err
+		if !yield(image, nil) {
+			return false
 		}
 	}
-	return nil
+	return true
 }
 
 func copyFrame(w io.Writer, image mpo.JPEGFrame) error {
@@ -87,7 +89,12 @@ func copyFrame(w io.Writer, image mpo.JPEGFrame) error {
 }
 
 func writeSequential(paths []string) error {
-	return forEachFrame(paths, func(index int, image mpo.JPEGFrame) error {
+	index := 0
+	for image, err := range frames(paths) {
+		if err != nil {
+			return err
+		}
+		index++
 		name := fmt.Sprintf("output.%d.jpg", index)
 		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
 		if err != nil {
@@ -101,8 +108,8 @@ func writeSequential(paths []string) error {
 		if closeErr != nil {
 			return fmt.Errorf("closing %s: %w", name, closeErr)
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 func writeTar(paths []string, stdout bool) error {
@@ -112,28 +119,36 @@ func writeTar(paths []string, stdout bool) error {
 	}
 	var f *os.File
 	var tw *tar.Writer
-	err := forEachFrame(paths, func(index int, image mpo.JPEGFrame) error {
+	var err error
+	index := 0
+	for image, frameErr := range frames(paths) {
+		if frameErr != nil {
+			err = frameErr
+			break
+		}
+		index++
 		if tw == nil {
 			if stdout {
 				f = os.Stdout
 			} else {
-				var err error
 				f, err = os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
 				if err != nil {
-					return fmt.Errorf("creating %s: %w", name, err)
+					err = fmt.Errorf("creating %s: %w", name, err)
+					break
 				}
 			}
 			tw = tar.NewWriter(f)
 		}
 		entry := fmt.Sprintf("output.%d.jpg", index)
-		if err := tw.WriteHeader(&tar.Header{Name: entry, Mode: 0644, Size: image.Size()}); err != nil {
-			return fmt.Errorf("extracting %s to %s: %w", entry, name, err)
+		if err = tw.WriteHeader(&tar.Header{Name: entry, Mode: 0644, Size: image.Size()}); err != nil {
+			err = fmt.Errorf("extracting %s to %s: %w", entry, name, err)
+			break
 		}
-		if err := copyFrame(tw, image); err != nil {
-			return fmt.Errorf("extracting %s to %s: %w", entry, name, err)
+		if err = copyFrame(tw, image); err != nil {
+			err = fmt.Errorf("extracting %s to %s: %w", entry, name, err)
+			break
 		}
-		return nil
-	})
+	}
 	if tw == nil {
 		return err
 	}
