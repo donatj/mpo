@@ -3,22 +3,21 @@ package mpo
 import (
 	"image"
 	"image/draw"
+	"iter"
 	"slices"
 )
 
 // ConvertToStereo combines all images side by side in their original order.
 func (m *MPO) ConvertToStereo() image.Image {
-	return convertToStereo(m.Image)
+	return convertToStereo(slices.All(m.Image))
 }
 
 // ConvertToStereoReverse combines all images side by side in reverse order.
 func (m *MPO) ConvertToStereoReverse() image.Image {
-	images := slices.Clone(m.Image)
-	slices.Reverse(images)
-	return convertToStereo(images)
+	return convertToStereo(slices.Backward(m.Image))
 }
 
-func convertToStereo(images []image.Image) image.Image {
+func convertToStereo(images iter.Seq2[int, image.Image]) image.Image {
 	mx := 0
 	my := 0
 	for _, i := range images {
