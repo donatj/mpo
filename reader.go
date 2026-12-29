@@ -70,7 +70,9 @@ const (
 	mpojpgEOI = 0xD9 // End of Image
 )
 
-// sequentialFile hides ReaderAt when a file is not a regular file.
+// sequentialFile hides ReaderAt for non-regular files. An *os.File implements
+// ReaderAt even when it refers to a pipe or terminal, where ReadAt fails.
+// Hiding it lets jpegSections read and buffer the input sequentially.
 func sequentialFile(r io.Reader) io.Reader {
 	f, ok := r.(*os.File)
 	if !ok {
