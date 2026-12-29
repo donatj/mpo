@@ -13,13 +13,13 @@ import (
 func main() {
 	format := flag.String("format", "sequential-jpg", "Output format [sequential-jpg|tar]")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: %s [options] <mpofile>\n\n", os.Args[0])
-		fmt.Fprintln(os.Stderr, "Extract JPEG images from an MPO file.")
+		fmt.Fprintf(os.Stderr, "Usage: %s [options] <mpofile> [<mpofile> ...]\n\n", os.Args[0])
+		fmt.Fprintln(os.Stderr, "Extract JPEG images from one or more MPO files.")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
-	if flag.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "Error: Exactly one MPO file is required.")
+	if flag.NArg() < 1 {
+		fmt.Fprintln(os.Stderr, "Error: At least one MPO file is required.")
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -28,33 +28,52 @@ func main() {
 		os.Exit(1)
 	}
 
-	input, err := os.Open(flag.Arg(0))
+	var err error
+	switch *format {
+	case "sequential-jpg":
+		err = writeSequential(flag.Args())
+	case "tar":
+		err = writeTar(flag.Args())
+	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error opening %s: %v\n", flag.Arg(0), err)
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
+	}
+}
+
+func forEachFrame(paths []string, write func(int, mpo.JPEGFrame) error) error {
+	index := 0
+	for _, path := range paths {
+		if err := extractFile(path, func(frame mpo.JPEGFrame) error {
+			index++
+			return write(index, frame)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func extractFile(path string, write func(mpo.JPEGFrame) error) error {
+	input, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("opening %s: %w", path, err)
 	}
 	defer input.Close()
 
 	images, err := mpo.ExtractAll(input)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error reading %s: %v\n", flag.Arg(0), err)
-		os.Exit(1)
+		return fmt.Errorf("reading %s: %w", path, err)
 	}
 	if len(images) == 0 {
-		fmt.Fprintln(os.Stderr, "Error: No images found in MPO file.")
-		os.Exit(1)
+		return fmt.Errorf("no images found in %s", path)
 	}
-
-	switch *format {
-	case "sequential-jpg":
-		err = writeSequential(images)
-	case "tar":
-		err = writeTar(images)
+	for _, image := range images {
+		if err := write(image); err != nil {
+			return err
+		}
 	}
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error %v\n", err)
-		os.Exit(1)
-	}
+	return nil
 }
 
 func copyFrame(w io.Writer, image mpo.JPEGFrame) error {
@@ -65,9 +84,9 @@ func copyFrame(w io.Writer, image mpo.JPEGFrame) error {
 	return err
 }
 
-func writeSequential(images []mpo.JPEGFrame) error {
-	for i, image := range images {
-		name := fmt.Sprintf("output.%d.jpg", i+1)
+func writeSequential(paths []string) error {
+	return forEachFrame(paths, func(index int, image mpo.JPEGFrame) error {
+		name := fmt.Sprintf("output.%d.jpg", index)
 		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
 		if err != nil {
 			return fmt.Errorf("creating %s: %w", name, err)
@@ -80,28 +99,34 @@ func writeSequential(images []mpo.JPEGFrame) error {
 		if closeErr != nil {
 			return fmt.Errorf("closing %s: %w", name, closeErr)
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
-func writeTar(images []mpo.JPEGFrame) error {
+func writeTar(paths []string) error {
 	const name = "output.tar"
-	f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
-	if err != nil {
-		return fmt.Errorf("creating %s: %w", name, err)
-	}
-
-	tw := tar.NewWriter(f)
-	for i, image := range images {
-		entry := fmt.Sprintf("output.%d.jpg", i+1)
-		err = tw.WriteHeader(&tar.Header{Name: entry, Mode: 0644, Size: image.Size()})
-		if err == nil {
-			err = copyFrame(tw, image)
+	var f *os.File
+	var tw *tar.Writer
+	err := forEachFrame(paths, func(index int, image mpo.JPEGFrame) error {
+		if tw == nil {
+			var err error
+			f, err = os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
+			if err != nil {
+				return fmt.Errorf("creating %s: %w", name, err)
+			}
+			tw = tar.NewWriter(f)
 		}
-		if err != nil {
-			err = fmt.Errorf("extracting %s to %s: %w", entry, name, err)
-			break
+		entry := fmt.Sprintf("output.%d.jpg", index)
+		if err := tw.WriteHeader(&tar.Header{Name: entry, Mode: 0644, Size: image.Size()}); err != nil {
+			return fmt.Errorf("extracting %s to %s: %w", entry, name, err)
 		}
+		if err := copyFrame(tw, image); err != nil {
+			return fmt.Errorf("extracting %s to %s: %w", entry, name, err)
+		}
+		return nil
+	})
+	if tw == nil {
+		return err
 	}
 	if closeErr := tw.Close(); err == nil && closeErr != nil {
 		err = fmt.Errorf("finishing %s: %w", name, closeErr)

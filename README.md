@@ -34,13 +34,13 @@ go install github.com/donatj/mpo/cmd/mpoextract@latest
 
 ### mpoextract
 
-Extract the original JPEG frames from an MPO file:
+Extract the original JPEG frames from one or more MPO files:
 
 ```bash
-mpoextract input.mpo
+mpoextract input.mpo another.mpo
 ```
 
-The command writes `output.1.jpg`, `output.2.jpg`, and so on in the current directory. It does not overwrite existing files.
+The command writes `output.1.jpg`, `output.2.jpg`, and so on in the current directory. Frames are numbered in input order. It does not overwrite existing files.
 
 Use `mpoextract -format tar input.mpo` to write the images to `output.tar` instead.
 
