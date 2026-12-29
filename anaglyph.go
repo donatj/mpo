@@ -86,14 +86,14 @@ func (m *MPO) ConvertToAnaglyph(ct colorType) (image.Image, error) {
 				c = color.RGBA64{
 					R: uint16(lgs),
 					G: uint16(rgs),
-					B: 65535 / 2,
+					B: 0,
 					A: 65535,
 				}
 			case GreenRed:
 				c = color.RGBA64{
 					R: uint16(rgs),
 					G: uint16(lgs),
-					B: 65535 / 2,
+					B: 0,
 					A: 65535,
 				}
 			default:
