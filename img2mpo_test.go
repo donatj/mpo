@@ -56,9 +56,6 @@ func TestImg2MPOStandardInput(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer f.Close()
-				if _, err := f.Seek(5, io.SeekStart); err != nil {
-					t.Fatal(err)
-				}
 				cmd.Stdin = f
 			}
 			var stderr bytes.Buffer
@@ -96,21 +93,41 @@ func TestImg2MPOStandardInput(t *testing.T) {
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
 			output, err := cmd.Output()
-			if kind == "pipe" {
-				if err == nil || !bytes.Contains(stderr.Bytes(), []byte("Error decoding -")) || len(output) != 0 {
-					t.Fatalf("expected exhausted input error, got %v: %s", err, stderr.String())
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("img2mpo: %v\n%s", err, stderr.String())
-			}
-			m, err := mpo.DecodeAll(bytes.NewReader(output))
-			if err != nil || len(m.Image) != 2 {
-				t.Fatalf("decode repeated input: %v, %v", m, err)
+			if err == nil || !bytes.Contains(stderr.Bytes(), []byte("Error decoding -")) || len(output) != 0 {
+				t.Fatalf("expected exhausted input error, got %v: %s", err, stderr.String())
 			}
 		})
 	}
+
+	t.Run("redirected input starts at current position", func(t *testing.T) {
+		path := filepath.Join(dir, "prefixed.png")
+		prefix := []byte("prefix")
+		data := append(bytes.Clone(prefix), inputs[1]...)
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if _, err := f.Seek(int64(len(prefix)), io.SeekStart); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(binary, "-outfile", "-", "-")
+		cmd.Dir = t.TempDir()
+		cmd.Stdin = f
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		output, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("img2mpo: %v\n%s", err, stderr.String())
+		}
+		m, err := mpo.DecodeAll(bytes.NewReader(output))
+		if err != nil || len(m.Image) != 1 {
+			t.Fatalf("decode output: %v, %v", m, err)
+		}
+	})
 
 	t.Run("standard input with default output", func(t *testing.T) {
 		workdir := t.TempDir()

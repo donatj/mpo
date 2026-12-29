@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"image"
-	"io"
 	"os"
 
 	"github.com/donatj/mpo"
@@ -44,13 +43,8 @@ func init() {
 func main() {
 	images := make([]image.Image, 0, flag.NArg())
 	for _, arg := range flag.Args() {
-		var input io.Reader = os.Stdin
-		if arg == "-" {
-			// Match MPO input. Redirected files start at zero. Pipes are read sequentially.
-			if info, err := os.Stdin.Stat(); err == nil && info.Mode().IsRegular() {
-				input = io.NewSectionReader(os.Stdin, 0, 1<<63-1)
-			}
-		} else {
+		input := os.Stdin
+		if arg != "-" {
 			f, err := os.Open(arg)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error opening %s: %v\n", arg, err)

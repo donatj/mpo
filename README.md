@@ -94,7 +94,7 @@ Use - to read an image from standard input.
         JPEG quality [0-100] (default 90)
 ```
 
-Each `-` reads a redirected regular file from the beginning. Pipe reads are sequential and may read ahead.
+Standard input is read sequentially and may be read ahead. Repeating `-` can fail once the input is consumed.
 
 ## WIP
 
