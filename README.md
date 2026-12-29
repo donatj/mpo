@@ -42,6 +42,8 @@ mpoextract input.mpo
 
 The command writes `output.1.jpg`, `output.2.jpg`, and so on in the current directory. It does not overwrite existing files.
 
+Use `mpoextract -format tar input.mpo` to write the images to `output.tar` instead.
+
 ### mpo2img
 
 Convert an MPO file to a stereoscopic JPEG or anaglyph image.
