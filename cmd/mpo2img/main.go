@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"image"
 	"image/jpeg"
-	"log"
 	"os"
 
 	"github.com/donatj/mpo"
@@ -35,12 +34,15 @@ func init() {
 func main() {
 	r, err := os.Open(flag.Arg(0))
 	if err != nil {
-		log.Fatalf("err on %v %s", err, flag.Arg(0))
+		fmt.Fprintf(os.Stderr, "Error opening %s: %v\n", flag.Arg(0), err)
+		os.Exit(1)
 	}
+	defer r.Close()
 
 	m, err := mpo.DecodeAll(r)
 	if err != nil {
-		log.Fatalf("err on %v %s", err, flag.Arg(0))
+		fmt.Fprintf(os.Stderr, "Error decoding %s: %v\n", flag.Arg(0), err)
+		os.Exit(1)
 	}
 
 	var img image.Image
@@ -51,38 +53,33 @@ func main() {
 		img = m.ConvertToStereoReverse()
 	case "red-cyan":
 		img, err = m.ConvertToAnaglyph(mpo.RedCyan)
-		if err != nil {
-			log.Fatal(err)
-		}
 	case "cyan-red":
 		img, err = m.ConvertToAnaglyph(mpo.CyanRed)
-		if err != nil {
-			log.Fatal(err)
-		}
 	case "red-green":
 		img, err = m.ConvertToAnaglyph(mpo.RedGreen)
-		if err != nil {
-			log.Fatal(err)
-		}
 	case "green-red":
 		img, err = m.ConvertToAnaglyph(mpo.GreenRed)
-		if err != nil {
-			log.Fatal(err)
-		}
 	default:
-		log.Fatal("Unknown format:", *format)
+		fmt.Fprintf(os.Stderr, "Unknown format: %s\n", *format)
+		os.Exit(1)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error converting image: %v\n", err)
+		os.Exit(1)
 	}
 
 	f := os.Stdout
 	if *output != "-" {
 		f, err = os.OpenFile(*output, os.O_CREATE|os.O_WRONLY, 0666)
 		if err != nil {
-			log.Fatal(err)
+			fmt.Fprintf(os.Stderr, "Error creating output file: %v\n", err)
+			os.Exit(1)
 		}
 		defer f.Close()
 	}
 
 	if err = jpeg.Encode(f, img, nil); err != nil {
-		log.Fatal(err)
+		fmt.Fprintf(os.Stderr, "Error encoding JPEG: %v\n", err)
+		os.Exit(1)
 	}
 }
