@@ -44,6 +44,7 @@ func TestMPO2ImgImageFormat(t *testing.T) {
 		{name: "default jpeg", file: "output.jpg", format: "jpeg"},
 		{name: "explicit jpeg", args: []string{"-image-format", "jpg"}, file: "output.jpg", format: "jpeg"},
 		{name: "default png filename", args: []string{"-image-format", "png"}, file: "output.png", format: "png"},
+		{name: "empty filename", args: []string{"-image-format", "png", "-outfile", ""}, file: "output.png", format: "png"},
 		{name: "explicit filename", args: []string{"-image-format", "png", "-outfile", "custom.jpg"}, file: "custom.jpg", format: "png"},
 		{name: "png standard output", args: []string{"-image-format", "png", "-outfile", "-"}, format: "png"},
 	}
@@ -119,12 +120,4 @@ func TestMPO2ImgImageFormat(t *testing.T) {
 		}
 	})
 
-	t.Run("empty explicit filename", func(t *testing.T) {
-		cmd := exec.Command(binary, "-image-format", "png", "-outfile", "", inputPath)
-		cmd.Dir = t.TempDir()
-		output, err := cmd.CombinedOutput()
-		if err == nil || !bytes.Contains(output, []byte("Error creating output file:")) {
-			t.Fatalf("expected output file error, got %v: %s", err, output)
-		}
-	})
 }

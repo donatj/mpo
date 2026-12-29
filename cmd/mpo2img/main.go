@@ -38,13 +38,7 @@ func init() {
 		os.Exit(1)
 	}
 
-	outputSet := false
-	flag.Visit(func(f *flag.Flag) {
-		if f.Name == "outfile" {
-			outputSet = true
-		}
-	})
-	if !outputSet {
+	if *output == "" {
 		*output = "output." + *imageFormat
 	}
 }
