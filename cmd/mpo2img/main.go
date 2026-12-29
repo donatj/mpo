@@ -15,7 +15,7 @@ var (
 	format      = flag.String("format", "stereo", "Output format [stereo|stereo-reverse|red-cyan|cyan-red|red-green|green-red]")
 	imageFormat = flag.String("image-format", "jpg", "Image format [jpg|png]")
 	output      = flag.String("outfile", "", "Output filename (- for standard output; default output.<image-format>)")
-	quality     = flag.Int("quality", 75, "JPEG quality [1-100] (ignored for PNG)")
+	quality     = flag.Int("quality", 90, "JPEG quality [1-100] (ignored for PNG)")
 )
 
 func init() {

@@ -94,8 +94,8 @@ func TestMPO2ImgImageFormat(t *testing.T) {
 			}
 			return output
 		}
-		if !bytes.Equal(encode(), encode("-quality", "75")) {
-			t.Error("default JPEG quality differs from quality 75")
+		if !bytes.Equal(encode(), encode("-quality", "90")) {
+			t.Error("default JPEG quality differs from quality 90")
 		}
 		if bytes.Equal(encode("-quality", "25"), encode("-quality", "90")) {
 			t.Error("JPEG output did not change with quality")
