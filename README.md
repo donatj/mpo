@@ -46,7 +46,7 @@ Convert a Multi-Picture Object (MPO) file to an image.
   -help
         Displays this text
   -outfile string
-        Output filename (default "output.jpg")
+        Output filename (- for standard output) (default "output.jpg")
 ```
 
 ### img2mpo
@@ -64,7 +64,7 @@ Supported image formats: JPEG, PNG, GIF, BMP, TIFF, WebP
   -help
         Displays this text
   -outfile string
-        Output filename (default "output.mpo")
+        Output filename (- for standard output) (default "output.mpo")
   -quality int
         JPEG quality [0-100] (default 90)
 ```
