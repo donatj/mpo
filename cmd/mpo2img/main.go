@@ -15,6 +15,7 @@ var (
 	format      = flag.String("format", "stereo", "Output format [stereo|stereo-reverse|red-cyan|cyan-red|red-green|green-red]")
 	imageFormat = flag.String("image-format", "jpg", "Image format [jpg|png]")
 	output      = flag.String("outfile", "", "Output filename (- for standard output; default output.<image-format>)")
+	quality     = flag.Int("quality", 75, "JPEG quality [1-100] (ignored for PNG)")
 )
 
 func init() {
@@ -96,7 +97,7 @@ func main() {
 
 	switch *imageFormat {
 	case "jpg":
-		err = jpeg.Encode(f, img, nil)
+		err = jpeg.Encode(f, img, &jpeg.Options{Quality: *quality})
 	case "png":
 		err = png.Encode(f, img)
 	}

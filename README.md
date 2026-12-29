@@ -49,6 +49,8 @@ Convert a Multi-Picture Object (MPO) file to an image.
         Image format [jpg|png] (default "jpg")
   -outfile string
         Output filename (- for standard output; default output.<image-format>)
+  -quality int
+        JPEG quality [1-100] (ignored for PNG) (default 75)
 ```
 
 ### img2mpo

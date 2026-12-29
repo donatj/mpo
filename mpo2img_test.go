@@ -83,6 +83,28 @@ func TestMPO2ImgImageFormat(t *testing.T) {
 		})
 	}
 
+	t.Run("jpeg quality", func(t *testing.T) {
+		encode := func(args ...string) []byte {
+			t.Helper()
+			args = append(args, "-outfile", "-", inputPath)
+			cmd := exec.Command(binary, args...)
+			output, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("mpo2img: %v", err)
+			}
+			return output
+		}
+		if !bytes.Equal(encode(), encode("-quality", "75")) {
+			t.Error("default JPEG quality differs from quality 75")
+		}
+		if bytes.Equal(encode("-quality", "25"), encode("-quality", "90")) {
+			t.Error("JPEG output did not change with quality")
+		}
+		if !bytes.Equal(encode("-image-format", "png", "-quality", "25"), encode("-image-format", "png", "-quality", "90")) {
+			t.Error("JPEG quality changed PNG output")
+		}
+	})
+
 	t.Run("unknown format", func(t *testing.T) {
 		workdir := t.TempDir()
 		cmd := exec.Command(binary, "-image-format", "gif", inputPath)
