@@ -33,7 +33,7 @@ go install github.com/donatj/mpo/cmd/img2mpo@latest
 
 ### mpo2img
 
-Convert an MPO file to a stereoscopic JPEG or anaglyph image.
+Convert an MPO file to a stereoscopic or anaglyph image in JPEG or PNG format.
 
 ```
 $ mpo2img -help
@@ -45,8 +45,10 @@ Convert a Multi-Picture Object (MPO) file to an image.
         Output format [stereo|stereo-reverse|red-cyan|cyan-red|red-green|green-red] (default "stereo")
   -help
         Displays this text
+  -image-format string
+        Image format [jpg|png] (default "jpg")
   -outfile string
-        Output filename (- for standard output) (default "output.jpg")
+        Output filename (- for standard output; default output.<image-format>)
 ```
 
 ### img2mpo
