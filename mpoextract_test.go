@@ -466,6 +466,74 @@ func TestMPOExtractCommand(t *testing.T) {
 		}
 	})
 
+	for _, format := range []string{"sequential-jpg", "tar", "tar-"} {
+		t.Run("force "+format, func(t *testing.T) {
+			workdir := t.TempDir()
+			name := "output.tar"
+			if format == "sequential-jpg" {
+				name = "output.1.jpg"
+			}
+			path := filepath.Join(workdir, name)
+			original := bytes.Repeat([]byte("existing"), 8192)
+			if err := os.WriteFile(path, original, 0600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(binary, "-force", "-format", format, input)
+			cmd.Dir = workdir
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			output, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("mpoextract: %v\n%s", err, stderr.String())
+			}
+
+			var images [][]byte
+			if format == "sequential-jpg" {
+				for i := 1; i <= 3; i++ {
+					data, err := os.ReadFile(filepath.Join(workdir, fmt.Sprintf("output.%d.jpg", i)))
+					if err != nil {
+						t.Fatal(err)
+					}
+					images = append(images, data)
+				}
+			} else {
+				if format == "tar" {
+					output, err = os.ReadFile(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if len(output) >= len(original) {
+						t.Fatal("archive was not truncated")
+					}
+				} else {
+					got, err := os.ReadFile(path)
+					if err != nil || !bytes.Equal(got, original) {
+						t.Fatalf("standard output changed existing archive: %v", err)
+					}
+				}
+				archive := tar.NewReader(bytes.NewReader(output))
+				for i := 1; i <= 3; i++ {
+					header, err := archive.Next()
+					if err != nil {
+						t.Fatalf("read entry %d: %v", i, err)
+					}
+					if want := fmt.Sprintf("output.%d.jpg", i); header.Name != want {
+						t.Errorf("entry name = %q, want %q", header.Name, want)
+					}
+					data, err := io.ReadAll(archive)
+					if err != nil {
+						t.Fatal(err)
+					}
+					images = append(images, data)
+				}
+				if _, err := archive.Next(); err != io.EOF {
+					t.Fatalf("expected end of archive, got %v", err)
+				}
+			}
+			checkExtractedImages(t, source, images)
+		})
+	}
+
 	t.Run("unknown format", func(t *testing.T) {
 		workdir := t.TempDir()
 		cmd := exec.Command(binary, "-format", "zip", input)

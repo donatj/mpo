@@ -40,7 +40,7 @@ Extract the original JPEG frames from one or more MPO files:
 mpoextract input.mpo another.mpo
 ```
 
-The command writes `output.1.jpg`, `output.2.jpg`, and so on in the current directory. Frames are numbered in input order. It does not overwrite existing files.
+The command writes `output.1.jpg`, `output.2.jpg`, and so on in the current directory. Frames are numbered in input order. It does not overwrite existing files unless `-force` is set.
 
 Use `-` as an input filename to read from standard input.
 Each `-` reads a redirected regular file from the beginning. A pipe is consumed on the first read.

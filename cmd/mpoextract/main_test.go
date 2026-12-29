@@ -78,9 +78,9 @@ func TestWritersAcceptFrameIterator(t *testing.T) {
 			}
 			var err error
 			if format == "tar" {
-				err = writeTar(images, false)
+				err = writeTar(images, false, false)
 			} else {
-				err = writeSequential(images)
+				err = writeSequential(images, false)
 			}
 			if !errors.Is(err, wantErr) {
 				t.Fatalf("expected input error, got %v", err)
