@@ -39,7 +39,10 @@ func TestFramesClosesInputs(t *testing.T) {
 			t.Fatal(err)
 		}
 		if first == nil {
-			first = frame
+			if frame.name != "output.1.jpg" {
+				t.Fatalf("first frame name = %q", frame.name)
+			}
+			first = frame.data
 			var marker [2]byte
 			if _, err := first.ReadAt(marker[:], 0); err != nil {
 				t.Fatalf("reading current frame: %v", err)
@@ -49,7 +52,10 @@ func TestFramesClosesInputs(t *testing.T) {
 		if _, err := first.Read(make([]byte, 1)); !errors.Is(err, os.ErrClosed) {
 			t.Fatalf("first input should be closed, got %v", err)
 		}
-		second = frame
+		if frame.name != "output.2.jpg" {
+			t.Fatalf("second frame name = %q", frame.name)
+		}
+		second = frame.data
 		break
 	}
 	if first == nil || second == nil {
@@ -65,9 +71,9 @@ func TestWritersAcceptFrameIterator(t *testing.T) {
 		t.Run(format, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			wantErr := errors.New("input error")
-			images := func(yield func(mpo.JPEGFrame, error) bool) {
-				if yield(bytes.NewReader([]byte("frame data")), nil) {
-					yield(nil, wantErr)
+			images := func(yield func(outputFrame, error) bool) {
+				if yield(outputFrame{name: "custom.jpg", data: bytes.NewReader([]byte("frame data"))}, nil) {
+					yield(outputFrame{}, wantErr)
 				}
 			}
 			var err error
@@ -89,7 +95,7 @@ func TestWritersAcceptFrameIterator(t *testing.T) {
 				defer f.Close()
 				archive := tar.NewReader(f)
 				header, err := archive.Next()
-				if err != nil || header.Name != "output.1.jpg" {
+				if err != nil || header.Name != "custom.jpg" {
 					t.Fatalf("read archive entry: %v, %v", header, err)
 				}
 				data, err = io.ReadAll(archive)
@@ -97,7 +103,7 @@ func TestWritersAcceptFrameIterator(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				data, err = os.ReadFile("output.1.jpg")
+				data, err = os.ReadFile("custom.jpg")
 				if err != nil {
 					t.Fatal(err)
 				}

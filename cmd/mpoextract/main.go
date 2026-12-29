@@ -45,11 +45,23 @@ func main() {
 	}
 }
 
+type outputFrame struct {
+	name string
+	data mpo.JPEGFrame
+}
+
 // frames keeps each input open while yielding its frames.
-func frames(paths []string) iter.Seq2[mpo.JPEGFrame, error] {
-	return func(yield func(mpo.JPEGFrame, error) bool) {
+func frames(paths []string) iter.Seq2[outputFrame, error] {
+	return func(yield func(outputFrame, error) bool) {
+		index := 0
 		for _, path := range paths {
-			if !yieldFile(path, yield) {
+			if !yieldFile(path, func(image mpo.JPEGFrame, err error) bool {
+				if err != nil {
+					return yield(outputFrame{}, err)
+				}
+				index++
+				return yield(outputFrame{name: fmt.Sprintf("output.%d.jpg", index), data: image}, nil)
+			}) {
 				return
 			}
 		}
@@ -89,19 +101,17 @@ func copyFrame(w io.Writer, image mpo.JPEGFrame) error {
 	return err
 }
 
-func writeSequential(images iter.Seq2[mpo.JPEGFrame, error]) error {
-	index := 0
+func writeSequential(images iter.Seq2[outputFrame, error]) error {
 	for image, err := range images {
 		if err != nil {
 			return err
 		}
-		index++
-		name := fmt.Sprintf("output.%d.jpg", index)
+		name := image.name
 		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
 		if err != nil {
 			return fmt.Errorf("creating %s: %w", name, err)
 		}
-		err = copyFrame(f, image)
+		err = copyFrame(f, image.data)
 		closeErr := f.Close()
 		if err != nil {
 			return fmt.Errorf("extracting %s: %w", name, err)
@@ -113,7 +123,7 @@ func writeSequential(images iter.Seq2[mpo.JPEGFrame, error]) error {
 	return nil
 }
 
-func writeTar(images iter.Seq2[mpo.JPEGFrame, error], stdout bool) error {
+func writeTar(images iter.Seq2[outputFrame, error], stdout bool) error {
 	name := "output.tar"
 	if stdout {
 		name = "standard output"
@@ -121,13 +131,11 @@ func writeTar(images iter.Seq2[mpo.JPEGFrame, error], stdout bool) error {
 	var f *os.File
 	var tw *tar.Writer
 	var err error
-	index := 0
 	for image, frameErr := range images {
 		if frameErr != nil {
 			err = frameErr
 			break
 		}
-		index++
 		if tw == nil {
 			if stdout {
 				f = os.Stdout
@@ -140,12 +148,12 @@ func writeTar(images iter.Seq2[mpo.JPEGFrame, error], stdout bool) error {
 			}
 			tw = tar.NewWriter(f)
 		}
-		entry := fmt.Sprintf("output.%d.jpg", index)
-		if err = tw.WriteHeader(&tar.Header{Name: entry, Mode: 0644, Size: image.Size()}); err != nil {
+		entry := image.name
+		if err = tw.WriteHeader(&tar.Header{Name: entry, Mode: 0644, Size: image.data.Size()}); err != nil {
 			err = fmt.Errorf("extracting %s to %s: %w", entry, name, err)
 			break
 		}
-		if err = copyFrame(tw, image); err != nil {
+		if err = copyFrame(tw, image.data); err != nil {
 			err = fmt.Errorf("extracting %s to %s: %w", entry, name, err)
 			break
 		}
