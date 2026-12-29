@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	format      = flag.String("format", "stereo", "Output format [stereo|stereo-reverse|red-cyan|cyan-red|red-green|green-red]")
+	format      = flag.String("format", "stereo", "Output format [stereo|stereo-reverse|red-cyan|cyan-red|red-green|green-red|green-magenta|magenta-green]")
 	imageFormat = flag.String("image-format", "jpg", "Image format [jpg|png]")
 	output      = flag.String("outfile", "", "Output filename (- for standard output; default output.<image-format>)")
 	quality     = flag.Int("quality", 90, "JPEG quality [1-100] (ignored for PNG)")
@@ -76,6 +76,10 @@ func main() {
 		img, err = m.ConvertToAnaglyph(mpo.RedGreen)
 	case "green-red":
 		img, err = m.ConvertToAnaglyph(mpo.GreenRed)
+	case "green-magenta":
+		img, err = m.ConvertToAnaglyph(mpo.GreenMagenta)
+	case "magenta-green":
+		img, err = m.ConvertToAnaglyph(mpo.MagentaGreen)
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown format: %s\n", *format)
 		os.Exit(1)
