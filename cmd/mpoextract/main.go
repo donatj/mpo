@@ -72,7 +72,9 @@ func frames(paths []string) iter.Seq2[outputFrame, error] {
 func yieldFile(path string, yield func(mpo.JPEGFrame, error) bool) bool {
 	var input io.Reader
 	if path == "-" {
-		// Read standard input sequentially, even when it supports io.ReaderAt.
+		// os.Stdin implements io.ReaderAt, but ReadAt fails on pipes and
+		// ignores the current position of redirected files. Hide ReaderAt so
+		// ExtractAll reads standard input sequentially.
 		input = struct{ io.Reader }{os.Stdin}
 	} else {
 		f, err := os.Open(path)
