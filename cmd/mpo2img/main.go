@@ -87,7 +87,7 @@ func main() {
 
 	f := os.Stdout
 	if *output != "-" {
-		f, err = os.OpenFile(*output, os.O_CREATE|os.O_WRONLY, 0666)
+		f, err = os.OpenFile(*output, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0666)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error creating output file: %v\n", err)
 			os.Exit(1)

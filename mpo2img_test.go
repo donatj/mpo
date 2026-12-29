@@ -131,6 +131,35 @@ func TestMPO2ImgImageFormat(t *testing.T) {
 		}
 	})
 
+	for _, format := range []string{"jpg", "png"} {
+		t.Run("overwrite "+format, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "output."+format)
+			old := bytes.Repeat([]byte("old data"), 8192)
+			if err := os.WriteFile(path, old, 0600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(binary, "-image-format", format, "-outfile", path, inputPath)
+			if output, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("mpo2img: %v\n%s", err, output)
+			}
+			got, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd = exec.Command(binary, "-image-format", format, "-outfile", "-", inputPath)
+			want, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("mpo2img to standard output: %v", err)
+			}
+			if len(want) >= len(old) {
+				t.Fatal("test input is not larger than the new output")
+			}
+			if !bytes.Equal(got, want) {
+				t.Errorf("overwritten file differs from fresh output: got %d bytes, want %d", len(got), len(want))
+			}
+		})
+	}
+
 	t.Run("unknown format", func(t *testing.T) {
 		workdir := t.TempDir()
 		cmd := exec.Command(binary, "-image-format", "gif", inputPath)
