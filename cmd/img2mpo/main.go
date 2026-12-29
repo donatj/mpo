@@ -18,7 +18,7 @@ import (
 )
 
 var (
-	output  = flag.String("outfile", "output.mpo", "Output filename")
+	output  = flag.String("outfile", "output.mpo", "Output filename (- for standard output)")
 	quality = flag.Int("quality", 90, "JPEG quality [0-100]")
 )
 
@@ -63,14 +63,18 @@ func main() {
 		os.Exit(1)
 	}
 
-	f, err := os.Create(*output)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error creating output file: %v\n", err)
-		os.Exit(1)
+	f := os.Stdout
+	if *output != "-" {
+		var err error
+		f, err = os.Create(*output)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error creating output file: %v\n", err)
+			os.Exit(1)
+		}
+		defer f.Close()
 	}
-	defer f.Close()
 
-	err = mpo.EncodeAll(f, &mpo.MPO{Image: images}, &jpeg.Options{Quality: *quality})
+	err := mpo.EncodeAll(f, &mpo.MPO{Image: images}, &jpeg.Options{Quality: *quality})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error encoding MPO: %v\n", err)
 		os.Exit(1)

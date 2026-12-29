@@ -13,7 +13,7 @@ import (
 
 var (
 	format = flag.String("format", "stereo", "Output format [stereo|stereo-reverse|red-cyan|cyan-red|red-green|green-red]")
-	output = flag.String("outfile", "output.jpg", "Output filename")
+	output = flag.String("outfile", "output.jpg", "Output filename (- for standard output)")
 )
 
 func init() {
@@ -73,9 +73,13 @@ func main() {
 		log.Fatal("Unknown format:", *format)
 	}
 
-	f, err := os.OpenFile(*output, os.O_CREATE|os.O_WRONLY, 0666)
-	if err != nil {
-		log.Fatal(err)
+	f := os.Stdout
+	if *output != "-" {
+		f, err = os.OpenFile(*output, os.O_CREATE|os.O_WRONLY, 0666)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer f.Close()
 	}
 
 	if err = jpeg.Encode(f, img, nil); err != nil {
