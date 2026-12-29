@@ -268,14 +268,27 @@ func TestMPOExtractCommand(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			cmd.Stdout = &stdout
 			cmd.Stderr = &stderr
-			if err := cmd.Run(); err == nil || !bytes.Contains(stderr.Bytes(), []byte("no images found in -")) {
-				t.Fatalf("expected exhausted input error, got %v: %s", err, stderr.String())
+			err := cmd.Run()
+			count := 3
+			if kind == "pipe" {
+				if err == nil || !bytes.Contains(stderr.Bytes(), []byte("no images found in -")) {
+					t.Fatalf("expected exhausted input error, got %v: %s", err, stderr.String())
+				}
+			} else {
+				if err != nil {
+					t.Fatalf("expected regular file to be read twice, got %v: %s", err, stderr.String())
+				}
+				count = 6
 			}
 			archive := tar.NewReader(bytes.NewReader(stdout.Bytes()))
 			var images [][]byte
-			for i := 0; i < 3; i++ {
-				if _, err := archive.Next(); err != nil {
+			for i := 0; i < count; i++ {
+				header, err := archive.Next()
+				if err != nil {
 					t.Fatalf("read entry %d: %v", i+1, err)
+				}
+				if want := fmt.Sprintf("output.%d.jpg", i+1); header.Name != want {
+					t.Errorf("entry name = %q, want %q", header.Name, want)
 				}
 				data, err := io.ReadAll(archive)
 				if err != nil {
@@ -286,7 +299,10 @@ func TestMPOExtractCommand(t *testing.T) {
 			if _, err := archive.Next(); err != io.EOF {
 				t.Fatalf("expected end of archive, got %v", err)
 			}
-			checkExtractedImages(t, source, images)
+			checkExtractedImages(t, source, images[:3])
+			if kind == "file" {
+				checkExtractedImages(t, source, images[3:])
+			}
 		})
 	}
 
