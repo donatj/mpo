@@ -13,6 +13,7 @@ import (
 
 func main() {
 	format := flag.String("format", "sequential-jpg", "Output format [sequential-jpg|tar|tar-] (tar- writes to standard output)")
+	force := flag.Bool("force", false, "Overwrite existing output files")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: %s [options] <mpofile> [<mpofile> ...]\n\n", os.Args[0])
 		fmt.Fprintln(os.Stderr, "Extract JPEG images from one or more MPO files.")
@@ -34,11 +35,11 @@ func main() {
 	var err error
 	switch *format {
 	case "sequential-jpg":
-		err = writeSequential(inputFrames)
+		err = writeSequential(inputFrames, *force)
 	case "tar":
-		err = writeTar(inputFrames, false)
+		err = writeTar(inputFrames, false, *force)
 	case "tar-":
-		err = writeTar(inputFrames, true)
+		err = writeTar(inputFrames, true, *force)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -108,13 +109,23 @@ func copyFrame(w io.Writer, image mpo.JPEGFrame) error {
 	return err
 }
 
-func writeSequential(images iter.Seq2[outputFrame, error]) error {
+func openOutput(name string, force bool) (*os.File, error) {
+	flags := os.O_CREATE | os.O_WRONLY
+	if force {
+		flags |= os.O_TRUNC
+	} else {
+		flags |= os.O_EXCL
+	}
+	return os.OpenFile(name, flags, 0666)
+}
+
+func writeSequential(images iter.Seq2[outputFrame, error], force bool) error {
 	for image, err := range images {
 		if err != nil {
 			return err
 		}
 		name := image.name
-		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
+		f, err := openOutput(name, force)
 		if err != nil {
 			return fmt.Errorf("creating %s: %w", name, err)
 		}
@@ -130,7 +141,7 @@ func writeSequential(images iter.Seq2[outputFrame, error]) error {
 	return nil
 }
 
-func writeTar(images iter.Seq2[outputFrame, error], stdout bool) error {
+func writeTar(images iter.Seq2[outputFrame, error], stdout, force bool) error {
 	name := "output.tar"
 	if stdout {
 		name = "standard output"
@@ -147,7 +158,7 @@ func writeTar(images iter.Seq2[outputFrame, error], stdout bool) error {
 			if stdout {
 				f = os.Stdout
 			} else {
-				f, err = os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
+				f, err = openOutput(name, force)
 				if err != nil {
 					err = fmt.Errorf("creating %s: %w", name, err)
 					break
