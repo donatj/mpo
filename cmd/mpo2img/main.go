@@ -22,6 +22,7 @@ func init() {
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: %s <mpofile>\n\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "Convert a Multi-Picture Object (MPO) file to an image.\n\n")
+		fmt.Fprintf(os.Stderr, "Use - to read from standard input.\n\n")
 		flag.PrintDefaults()
 	}
 
@@ -44,12 +45,16 @@ func init() {
 }
 
 func main() {
-	r, err := os.Open(flag.Arg(0))
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error opening %s: %v\n", flag.Arg(0), err)
-		os.Exit(1)
+	r := os.Stdin
+	if flag.Arg(0) != "-" {
+		var err error
+		r, err = os.Open(flag.Arg(0))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error opening %s: %v\n", flag.Arg(0), err)
+			os.Exit(1)
+		}
+		defer r.Close()
 	}
-	defer r.Close()
 
 	m, err := mpo.DecodeAll(r)
 	if err != nil {

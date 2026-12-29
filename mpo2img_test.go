@@ -5,6 +5,7 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,6 +41,7 @@ func TestMPO2ImgImageFormat(t *testing.T) {
 		args   []string
 		file   string
 		format string
+		stdin  string
 	}{
 		{name: "default jpeg", file: "output.jpg", format: "jpeg"},
 		{name: "explicit jpeg", args: []string{"-image-format", "jpg"}, file: "output.jpg", format: "jpeg"},
@@ -47,13 +49,36 @@ func TestMPO2ImgImageFormat(t *testing.T) {
 		{name: "empty filename", args: []string{"-image-format", "png", "-outfile", ""}, file: "output.png", format: "png"},
 		{name: "explicit filename", args: []string{"-image-format", "png", "-outfile", "custom.jpg"}, file: "custom.jpg", format: "png"},
 		{name: "png standard output", args: []string{"-image-format", "png", "-outfile", "-"}, format: "png"},
+		{name: "piped input", file: "output.jpg", format: "jpeg", stdin: "pipe"},
+		{name: "piped input and output", args: []string{"-image-format", "png", "-outfile", "-"}, format: "png", stdin: "pipe"},
+		{name: "redirected input", args: []string{"-image-format", "png", "-outfile", "-"}, format: "png", stdin: "file"},
+		{name: "redirected input with offset", args: []string{"-image-format", "png", "-outfile", "-"}, format: "png", stdin: "file-offset"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			workdir := t.TempDir()
-			args := append(append([]string{}, tc.args...), inputPath)
+			arg := inputPath
+			if tc.stdin != "" {
+				arg = "-"
+			}
+			args := append(append([]string{}, tc.args...), arg)
 			cmd := exec.Command(binary, args...)
 			cmd.Dir = workdir
+			if tc.stdin == "pipe" {
+				cmd.Stdin = bytes.NewReader(input.Bytes())
+			} else if tc.stdin == "file" || tc.stdin == "file-offset" {
+				f, err := os.Open(inputPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer f.Close()
+				if tc.stdin == "file-offset" {
+					if _, err := f.Seek(5, io.SeekStart); err != nil {
+						t.Fatal(err)
+					}
+				}
+				cmd.Stdin = f
+			}
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
 			output, err := cmd.Output()
