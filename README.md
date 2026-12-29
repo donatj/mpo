@@ -3,7 +3,7 @@
 [![GoDoc](https://godoc.org/github.com/donatj/mpo?status.svg)](https://godoc.org/github.com/donatj/mpo)
 [![awesome-go](https://img.shielded.dev/s?title=listed%20on&text=awesome-go&color=blue)](https://github.com/avelino/awesome-go)
 
-Simple Go JPEG MPO (Multi Picture Object) Decoder and Encoder - Library and CLI Tool
+Simple Go JPEG MPO (Multi Picture Object) Decoder and Encoder - Library and CLI Tools
 
 The library and CLI can:
 
@@ -16,7 +16,7 @@ A Web UI for converting MPO to JPEG is available at:
 
 https://donatstudios.com/MPO-to-JPEG-Stereo
 
-## Install CLI Tool
+## Install CLI Tools
 
 Binaries are available for Darwin (macOS), Linux and Windows on the release page:
 
@@ -58,6 +58,8 @@ Usage: mpo2img <mpofile>
 
 Convert a Multi-Picture Object (MPO) file to an image.
 
+Use - to read from standard input.
+
   -format string
         Output format [stereo|stereo-reverse|red-cyan|cyan-red|red-green|green-red] (default "stereo")
   -help
@@ -82,6 +84,8 @@ Convert one or more images to a Multi-Picture Object (MPO) file.
 
 Supported image formats: JPEG, PNG, GIF, BMP, TIFF, WebP
 
+Use - to read an image from standard input.
+
   -help
         Displays this text
   -outfile string
@@ -89,6 +93,8 @@ Supported image formats: JPEG, PNG, GIF, BMP, TIFF, WebP
   -quality int
         JPEG quality [0-100] (default 90)
 ```
+
+Standard input is read sequentially and may be read ahead. Repeating `-` can fail once the input is consumed.
 
 ## WIP
 

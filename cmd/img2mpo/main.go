@@ -27,6 +27,7 @@ func init() {
 		fmt.Fprintf(os.Stderr, "Usage: %s <imagefile> [<imagefile> ...]\n\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "Convert one or more images to a Multi-Picture Object (MPO) file.\n\n")
 		fmt.Fprintf(os.Stderr, "Supported image formats: JPEG, PNG, GIF, BMP, TIFF, WebP\n\n")
+		fmt.Fprintf(os.Stderr, "Use - to read an image from standard input.\n\n")
 		flag.PrintDefaults()
 	}
 
@@ -42,14 +43,18 @@ func init() {
 func main() {
 	images := make([]image.Image, 0, flag.NArg())
 	for _, arg := range flag.Args() {
-		f, err := os.Open(arg)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error opening %s: %v\n", arg, err)
-			os.Exit(1)
+		input := os.Stdin
+		if arg != "-" {
+			f, err := os.Open(arg)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error opening %s: %v\n", arg, err)
+				os.Exit(1)
+			}
+			defer f.Close()
+			input = f
 		}
-		defer f.Close()
 
-		img, _, err := image.Decode(f)
+		img, _, err := image.Decode(input)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error decoding %s: %v\n", arg, err)
 			os.Exit(1)
