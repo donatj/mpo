@@ -8,7 +8,7 @@ Simple Go JPEG MPO (Multi Picture Object) Decoder and Encoder - Library and CLI 
 The library and CLI can:
 
 - **Decode** an MPO into individual JPEG frames.
-- **Encode** multiple JPEG frames into a Baseline-MP MPO.
+- **Encode** multiple JPEG frames into an MPO.
 - **Convert** an MPO to a stereoscopic (side-by-side) JPEG.
 - **Create** anaglyph images (red–cyan, cyan–red, red–green, green–red).
 

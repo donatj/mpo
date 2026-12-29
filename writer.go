@@ -8,7 +8,7 @@ import (
 	"io"
 )
 
-// EncodeAll encodes all images in m into a Baseline‑MP MPO and writes it to w.
+// EncodeAll encodes all images in m into an MPO and writes it to w.
 func EncodeAll(w io.Writer, m *MPO, o *jpeg.Options) error {
 	if o == nil {
 		o = &jpeg.Options{Quality: 90}
@@ -91,7 +91,7 @@ const (
 
 const (
 	flagRepresentative = 0x20000000
-	mpTypeBaseline     = 0x00030000 // Baseline MP primary image
+	mpTypeUndefined    = 0x00000000 // No relationship between images is specified.
 )
 
 // buildMPFSegment constructs a valid APP2/MPF segment.
@@ -141,7 +141,7 @@ func buildMPFSegment(offsets, sizes []uint32) ([]byte, error) {
 
 	// ── MP Entry array ―――――――――――――――――――――――――――――――――――――――――――――――――――
 	for i := range offsets {
-		attr := mpTypeBaseline
+		attr := mpTypeUndefined
 		if i == 0 {
 			attr |= flagRepresentative
 		}

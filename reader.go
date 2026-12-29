@@ -16,14 +16,13 @@
 //
 //   - DecodeAll  – extract every JPEG frame present in an MPO.
 //   - ExtractAll – extract the original JPEG data for every frame.
-//   - EncodeAll  – write a Baseline‑MP MPO from a slice of image.Image.
+//   - EncodeAll  – write an MPO from a slice of image.Image.
 //   - ConvertToStereo and ConvertToStereoReverse – merge all frames side by side.
 //   - ConvertToAnaglyph – create red/cyan or similar anaglyphs.
 //
-// EncodeAll produces only the subset required for a Baseline‑MP file: the
-// first frame is flagged as the representative image and is given MP type
-// 0x00030000. DecodeAll imposes no such restriction and simply returns every
-// JPEG it finds.
+// EncodeAll marks the first frame as representative. It assigns the undefined
+// MP type to every frame because no relationship between images is specified.
+// DecodeAll returns every JPEG it finds.
 //
 // Specification references:
 //

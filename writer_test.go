@@ -21,7 +21,7 @@ func TestEncodeAll_NoImages(t *testing.T) {
 	}
 }
 
-func TestEncodeAllIndexedImageSizes(t *testing.T) {
+func TestEncodeAllMPIndex(t *testing.T) {
 	for _, count := range []int{1, 2, 3} {
 		t.Run(fmt.Sprintf("%d images", count), func(t *testing.T) {
 			images := make([]image.Image, count)
@@ -61,6 +61,14 @@ func TestEncodeAllIndexedImageSizes(t *testing.T) {
 			}
 			for i := range images {
 				entry := tiff[entries+i*16:]
+				attribute := binary.LittleEndian.Uint32(entry[:4])
+				var wantAttribute uint32
+				if i == 0 {
+					wantAttribute = 0x20000000 // Representative image, undefined MP type.
+				}
+				if attribute != wantAttribute {
+					t.Fatalf("image %d attribute = %#08x, want %#08x", i+1, attribute, wantAttribute)
+				}
 				size := int(binary.LittleEndian.Uint32(entry[4:8]))
 				start := 0
 				if i > 0 {
