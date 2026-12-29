@@ -37,12 +37,13 @@ func EncodeAll(w io.Writer, m *MPO, o *jpeg.Options) error {
 	// ── build MPF segment once we know its size --------------------------------
 	tmp, _ := buildMPFSegment(make([]uint32, len(sizes)), sizes)
 	mpfSize := len(tmp)
+	sizes[0] += uint32(mpfSize)
 
 	// offsets are relative to MP Endian field (see spec §5.2.3.3.3)
 	jfifLen := uint32(findJFIFEnd(first[2:])) // 0 if none
 	posEndian := uint32(2) + jfifLen + 8      // SOI + JFIF + 8 bytes
 	offsets := make([]uint32, len(bufs))
-	filePos := uint32(len(first)) + uint32(mpfSize) // size of first JPEG + MPF
+	filePos := sizes[0] // size of first JPEG including MPF
 	for i := 1; i < len(bufs); i++ {
 		offsets[i] = filePos - posEndian
 		filePos += uint32(len(bufs[i]))
