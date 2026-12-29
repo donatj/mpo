@@ -27,9 +27,26 @@ https://github.com/donatj/mpo/releases
 ```bash
 go install github.com/donatj/mpo/cmd/mpo2img@latest
 go install github.com/donatj/mpo/cmd/img2mpo@latest
+go install github.com/donatj/mpo/cmd/mpoextract@latest
 ```
 
 ## CLI Usage
+
+### mpoextract
+
+Extract the original JPEG frames from one or more MPO files:
+
+```bash
+mpoextract input.mpo another.mpo
+```
+
+The command writes `output.1.jpg`, `output.2.jpg`, and so on in the current directory. Frames are numbered in input order. It does not overwrite existing files.
+
+Use `-` as an input filename to read from standard input.
+Each `-` reads a redirected regular file from the beginning. A pipe is consumed on the first read.
+
+Use `mpoextract -format tar input.mpo` to write the images to `output.tar` instead.
+Use `mpoextract -format tar- input.mpo` to write the tar archive to standard output.
 
 ### mpo2img
 
