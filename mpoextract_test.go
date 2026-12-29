@@ -94,6 +94,55 @@ func TestExtractAll(t *testing.T) {
 	}
 }
 
+func TestReadFromPipe(t *testing.T) {
+	source := extractionFixture(t)
+	for _, method := range []string{"extract", "decode"} {
+		t.Run(method, func(t *testing.T) {
+			reader, writer, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reader.Close()
+			written := make(chan error, 1)
+			go func() {
+				_, err := writer.Write(source)
+				closeErr := writer.Close()
+				if err == nil {
+					err = closeErr
+				}
+				written <- err
+			}()
+
+			if method == "extract" {
+				frames, err := mpo.ExtractAll(reader)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := reader.Close(); err != nil {
+					t.Fatal(err)
+				}
+				var images [][]byte
+				for _, frame := range frames {
+					data, err := io.ReadAll(frame)
+					if err != nil {
+						t.Fatal(err)
+					}
+					images = append(images, data)
+				}
+				checkExtractedImages(t, source, images)
+			} else {
+				images, err := mpo.DecodeAll(reader)
+				if err != nil || len(images.Image) != 3 {
+					t.Fatalf("decode pipe: %v, %v", images, err)
+				}
+			}
+			if err := <-written; err != nil {
+				t.Fatalf("write pipe: %v", err)
+			}
+		})
+	}
+}
+
 func TestMPOExtractCommand(t *testing.T) {
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "mpoextract")

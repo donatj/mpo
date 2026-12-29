@@ -45,6 +45,7 @@ import (
 	"image"
 	"image/jpeg"
 	"io"
+	"os"
 )
 
 // ErrNoImages indicates that no images were found in the specified file.
@@ -69,8 +70,22 @@ const (
 	mpojpgEOI = 0xD9 // End of Image
 )
 
+// sequentialFile hides ReaderAt when a file is not a regular file.
+func sequentialFile(r io.Reader) io.Reader {
+	f, ok := r.(*os.File)
+	if !ok {
+		return r
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		return struct{ io.Reader }{r}
+	}
+	return r
+}
+
 // jpegSections finds the JPEG frames in an MPO image.
 func jpegSections(rr io.Reader) ([]*io.SectionReader, error) {
+	rr = sequentialFile(rr)
 	var rAt io.ReaderAt
 	if ra, ok := rr.(io.ReaderAt); ok {
 		rAt = ra
@@ -176,8 +191,9 @@ func jpegSections(rr io.Reader) ([]*io.SectionReader, error) {
 }
 
 // ExtractAll returns a reader for the original JPEG data of each frame.
-// If r implements io.ReaderAt, it must remain available and unchanged while
-// the returned frames are in use. Otherwise, ExtractAll buffers the input.
+// ExtractAll buffers input that lacks io.ReaderAt and non-regular *os.File
+// inputs. Other inputs must remain available and unchanged while the returned
+// frames are in use.
 func ExtractAll(r io.Reader) ([]JPEGFrame, error) {
 	sections, err := jpegSections(r)
 	if err != nil {
