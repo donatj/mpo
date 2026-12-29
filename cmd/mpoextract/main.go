@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	format := flag.String("format", "sequential-jpg", "Output format [sequential-jpg|tar|tar-]")
+	format := flag.String("format", "sequential-jpg", "Output format [sequential-jpg|tar|tar-] (tar- writes to standard output)")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: %s [options] <mpofile> [<mpofile> ...]\n\n", os.Args[0])
 		fmt.Fprintln(os.Stderr, "Extract JPEG images from one or more MPO files.")
