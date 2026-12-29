@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/donatj/mpo"
@@ -44,10 +45,13 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Error creating %s: %v\n", name, err)
 			os.Exit(1)
 		}
-		_, err = f.Write(image)
+		written, err := io.Copy(f, image)
+		if err == nil && written != image.Size() {
+			err = io.ErrUnexpectedEOF
+		}
 		closeErr := f.Close()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error writing %s: %v\n", name, err)
+			fmt.Fprintf(os.Stderr, "Error extracting %s: %v\n", name, err)
 			os.Exit(1)
 		}
 		if closeErr != nil {

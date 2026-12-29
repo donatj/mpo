@@ -63,9 +63,30 @@ func TestExtractAll(t *testing.T) {
 		{"reader only", struct{ io.Reader }{bytes.NewReader(source)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			images, err := mpo.ExtractAll(tc.r)
+			frames, err := mpo.ExtractAll(tc.r)
 			if err != nil {
 				t.Fatal(err)
+			}
+			var images [][]byte
+			for i, frame := range frames {
+				if _, err := frame.Seek(1, io.SeekStart); err != nil {
+					t.Fatalf("frame %d seek: %v", i+1, err)
+				}
+				var marker [2]byte
+				if _, err := frame.ReadAt(marker[:], 0); err != nil || marker != [2]byte{0xff, 0xd8} {
+					t.Fatalf("frame %d read at: %x, %v", i+1, marker, err)
+				}
+				if pos, err := frame.Seek(0, io.SeekCurrent); err != nil || pos != 1 {
+					t.Fatalf("frame %d position after ReadAt: %d, %v", i+1, pos, err)
+				}
+				if _, err := frame.Seek(0, io.SeekStart); err != nil {
+					t.Fatalf("frame %d rewind: %v", i+1, err)
+				}
+				data, err := io.ReadAll(frame)
+				if err != nil || int64(len(data)) != frame.Size() {
+					t.Fatalf("frame %d read: %d bytes, size %d, %v", i+1, len(data), frame.Size(), err)
+				}
+				images = append(images, data)
 			}
 			checkExtractedImages(t, source, images)
 		})

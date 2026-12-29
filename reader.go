@@ -54,6 +54,14 @@ type MPO struct {
 	Image []image.Image
 }
 
+// JPEGFrame provides access to the original JPEG data of one frame.
+type JPEGFrame interface {
+	io.Reader
+	io.ReaderAt
+	io.Seeker
+	Size() int64
+}
+
 const (
 	mpojpgMKR = 0xFF
 	mpojpgSOI = 0xD8 // Start of Image
@@ -122,20 +130,18 @@ func jpegSections(rr io.Reader) ([]*io.SectionReader, error) {
 	return sectReaders, nil
 }
 
-// ExtractAll reads an MPO image and returns the original JPEG data for each frame.
-func ExtractAll(r io.Reader) ([][]byte, error) {
+// ExtractAll returns a reader for the original JPEG data of each frame.
+// If r implements io.ReaderAt, it must remain available and unchanged while
+// the returned frames are in use. Otherwise, ExtractAll buffers the input.
+func ExtractAll(r io.Reader) ([]JPEGFrame, error) {
 	sections, err := jpegSections(r)
 	if err != nil {
 		return nil, err
 	}
 
-	images := make([][]byte, 0, len(sections))
+	images := make([]JPEGFrame, 0, len(sections))
 	for _, section := range sections {
-		data, err := io.ReadAll(section)
-		if err != nil {
-			return nil, err
-		}
-		images = append(images, data)
+		images = append(images, section)
 	}
 	return images, nil
 }
