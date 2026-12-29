@@ -39,6 +39,7 @@
 package mpo
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"image"
@@ -84,50 +85,94 @@ func jpegSections(rr io.Reader) ([]*io.SectionReader, error) {
 
 	r := io.NewSectionReader(rAt, 0, 1<<63-1)
 
-	sectReaders := make([]*io.SectionReader, 0)
-	readData := make([]byte, 1)
+	input := bufio.NewReader(r)
+	sections := make([]*io.SectionReader, 0)
+	var offset, start int64
+	inFrame := false
 
-	var (
-		depth    uint8
-		imgStart int64
-		loc      int64
-	)
+	readByte := func() (byte, error) {
+		b, err := input.ReadByte()
+		if err == nil {
+			offset++
+		}
+		return b, err
+	}
 
 	for {
-		i1, err := r.Read(readData)
+		b, err := readByte()
 		if err == io.EOF {
-			break
-		} else if err != nil {
+			if inFrame {
+				return nil, io.ErrUnexpectedEOF
+			}
+			return sections, nil
+		}
+		if err != nil {
 			return nil, err
 		}
-		loc += int64(i1)
+		if b != mpojpgMKR {
+			continue
+		}
 
-		if readData[0] == mpojpgMKR {
-			i2, err := r.Read(readData)
+		// JPEG markers may contain repeated 0xff fill bytes.
+		var marker byte
+		for {
+			marker, err = readByte()
+			if err == io.EOF && inFrame {
+				return nil, io.ErrUnexpectedEOF
+			}
 			if err == io.EOF {
-				break
-			} else if err != nil {
+				return sections, nil
+			}
+			if err != nil {
 				return nil, err
 			}
-			loc += int64(i2)
+			if marker != mpojpgMKR {
+				break
+			}
+		}
 
-			if readData[0] == mpojpgSOI {
-				if depth == 0 {
-					imgStart = loc - 2
-				}
+		if !inFrame {
+			if marker == mpojpgSOI {
+				start = offset - 2
+				inFrame = true
+			}
+			continue
+		}
 
-				depth++
-			} else if readData[0] == mpojpgEOI {
-				depth--
-				if depth == 0 {
-					sectReaders = append(sectReaders, io.NewSectionReader(r, imgStart, loc-imgStart))
-				}
-
+		switch {
+		case marker == 0x00, marker == 0x01, marker >= 0xd0 && marker <= 0xd7:
+			// Stuffed 0xff bytes, TEM, and restart markers have no length.
+			continue
+		case marker == mpojpgSOI:
+			return nil, jpeg.FormatError("unexpected start of image")
+		case marker == mpojpgEOI:
+			sections = append(sections, io.NewSectionReader(r, start, offset-start))
+			inFrame = false
+		default:
+			// Skip marker payloads so metadata bytes cannot be mistaken for markers.
+			var lengthBytes [2]byte
+			n, err := io.ReadFull(input, lengthBytes[:])
+			offset += int64(n)
+			if err == io.EOF || err == io.ErrUnexpectedEOF {
+				return nil, io.ErrUnexpectedEOF
+			}
+			if err != nil {
+				return nil, err
+			}
+			length := int64(lengthBytes[0])<<8 | int64(lengthBytes[1])
+			if length < 2 {
+				return nil, jpeg.FormatError("invalid marker length")
+			}
+			nSkipped, err := io.CopyN(io.Discard, input, length-2)
+			offset += nSkipped
+			if err == io.EOF || err == io.ErrUnexpectedEOF {
+				return nil, io.ErrUnexpectedEOF
+			}
+			if err != nil {
+				return nil, err
 			}
 		}
 	}
-
-	return sectReaders, nil
 }
 
 // ExtractAll returns a reader for the original JPEG data of each frame.

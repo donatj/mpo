@@ -33,7 +33,7 @@ release/darwin_arm64/$(BIN_M2I) release/darwin_arm64/$(BIN_I2M) release/darwin_a
 	env GOOS=darwin GOARCH=arm64 go build -o release/darwin_arm64/$(BIN_EXT) ./cmd/$(BIN_EXT)
 
 release/darwin_universal/$(BIN_M2I) release/darwin_universal/$(BIN_I2M) release/darwin_universal/$(BIN_EXT): release/darwin_amd64/$(BIN_M2I) release/darwin_arm64/$(BIN_M2I) release/darwin_amd64/$(BIN_I2M) release/darwin_arm64/$(BIN_I2M) release/darwin_amd64/$(BIN_EXT) release/darwin_arm64/$(BIN_EXT)
-	mkdir release/darwin_universal
+	mkdir -p release/darwin_universal
 	lipo -create -output release/darwin_universal/$(BIN_M2I) release/darwin_amd64/$(BIN_M2I) release/darwin_arm64/$(BIN_M2I)
 	lipo -create -output release/darwin_universal/$(BIN_I2M) release/darwin_amd64/$(BIN_I2M) release/darwin_arm64/$(BIN_I2M)
 	lipo -create -output release/darwin_universal/$(BIN_EXT) release/darwin_amd64/$(BIN_EXT) release/darwin_arm64/$(BIN_EXT)
