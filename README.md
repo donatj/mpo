@@ -1,5 +1,6 @@
 # MPO Encoder/Decoder Library
 
+[![CI](https://github.com/donatj/mpo/actions/workflows/ci.yml/badge.svg)](https://github.com/donatj/mpo/actions/workflows/ci.yml)
 [![GoDoc](https://godoc.org/github.com/donatj/mpo?status.svg)](https://godoc.org/github.com/donatj/mpo)
 [![awesome-go](https://img.shielded.dev/s?title=listed%20on&text=awesome-go&color=blue)](https://github.com/avelino/awesome-go)
 
