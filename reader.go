@@ -15,6 +15,7 @@
 // The package offers:
 //
 //   - DecodeAll  – extract every JPEG frame present in an MPO.
+//   - ExtractAll – extract the original JPEG data for every frame.
 //   - EncodeAll  – write a Baseline‑MP MPO from a slice of image.Image.
 //   - ConvertToStereo and ConvertToStereoReverse – merge all frames side by side.
 //   - ConvertToAnaglyph – create red/cyan or similar anaglyphs.
@@ -59,8 +60,8 @@ const (
 	mpojpgEOI = 0xD9 // End of Image
 )
 
-// DecodeAll reads an MPO image from r and returns the sequential frames
-func DecodeAll(rr io.Reader) (*MPO, error) {
+// jpegSections finds the JPEG frames in an MPO image.
+func jpegSections(rr io.Reader) ([]*io.SectionReader, error) {
 	var rAt io.ReaderAt
 	if ra, ok := rr.(io.ReaderAt); ok {
 		rAt = ra
@@ -111,18 +112,46 @@ func DecodeAll(rr io.Reader) (*MPO, error) {
 			} else if readData[0] == mpojpgEOI {
 				depth--
 				if depth == 0 {
-					sectReaders = append(sectReaders, io.NewSectionReader(r, imgStart, loc))
+					sectReaders = append(sectReaders, io.NewSectionReader(r, imgStart, loc-imgStart))
 				}
 
 			}
 		}
 	}
 
+	return sectReaders, nil
+}
+
+// ExtractAll reads an MPO image and returns the original JPEG data for each frame.
+func ExtractAll(r io.Reader) ([][]byte, error) {
+	sections, err := jpegSections(r)
+	if err != nil {
+		return nil, err
+	}
+
+	images := make([][]byte, 0, len(sections))
+	for _, section := range sections {
+		data, err := io.ReadAll(section)
+		if err != nil {
+			return nil, err
+		}
+		images = append(images, data)
+	}
+	return images, nil
+}
+
+// DecodeAll reads an MPO image from r and returns the sequential frames
+func DecodeAll(rr io.Reader) (*MPO, error) {
+	sections, err := jpegSections(rr)
+	if err != nil {
+		return nil, err
+	}
+
 	m := &MPO{
 		Image: make([]image.Image, 0),
 	}
 
-	for _, s := range sectReaders {
+	for _, s := range sections {
 		img, err := jpeg.Decode(s)
 		if err != nil {
 			return nil, err

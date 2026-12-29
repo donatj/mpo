@@ -1,0 +1,144 @@
+package mpo_test
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"github.com/donatj/mpo"
+)
+
+func extractionFixture(t *testing.T) []byte {
+	t.Helper()
+	var images []image.Image
+	for _, c := range []color.RGBA{{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}} {
+		img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+		draw.Draw(img, img.Bounds(), &image.Uniform{C: c}, image.Point{}, draw.Src)
+		images = append(images, img)
+	}
+	var data bytes.Buffer
+	if err := mpo.EncodeAll(&data, &mpo.MPO{Image: images}, &jpeg.Options{Quality: 90}); err != nil {
+		t.Fatal(err)
+	}
+	return data.Bytes()
+}
+
+func checkExtractedImages(t *testing.T, source []byte, images [][]byte) {
+	t.Helper()
+	if len(images) != 3 {
+		t.Fatalf("got %d images, want 3", len(images))
+	}
+	if !bytes.Equal(bytes.Join(images, nil), source) {
+		t.Error("extracted JPEG data differs from the MPO frames")
+	}
+	for i, data := range images {
+		img, err := jpeg.Decode(bytes.NewReader(data))
+		if err != nil {
+			t.Fatalf("image %d: %v", i+1, err)
+		}
+		r, g, b, _ := img.At(8, 8).RGBA()
+		channels := []uint32{r, g, b}
+		if channels[i] < 50000 || channels[(i+1)%3] > 10000 || channels[(i+2)%3] > 10000 {
+			t.Errorf("image %d has unexpected color: %v", i+1, channels)
+		}
+	}
+}
+
+func TestExtractAll(t *testing.T) {
+	source := extractionFixture(t)
+	for _, tc := range []struct {
+		name string
+		r    io.Reader
+	}{
+		{"reader at", bytes.NewReader(source)},
+		{"reader only", struct{ io.Reader }{bytes.NewReader(source)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			images, err := mpo.ExtractAll(tc.r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkExtractedImages(t, source, images)
+		})
+	}
+}
+
+func TestMPOExtractCommand(t *testing.T) {
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "mpoextract")
+	if runtime.GOOS == "windows" {
+		binary += ".exe"
+	}
+	build := exec.Command("go", "build", "-o", binary, "./cmd/mpoextract")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build mpoextract: %v\n%s", err, output)
+	}
+
+	source := extractionFixture(t)
+	input := filepath.Join(dir, "input.mpo")
+	if err := os.WriteFile(input, source, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("extracts all frames", func(t *testing.T) {
+		workdir := t.TempDir()
+		cmd := exec.Command(binary, input)
+		cmd.Dir = workdir
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("mpoextract: %v\n%s", err, output)
+		}
+		var images [][]byte
+		for i := 1; i <= 3; i++ {
+			data, err := os.ReadFile(filepath.Join(workdir, fmt.Sprintf("output.%d.jpg", i)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			images = append(images, data)
+		}
+		checkExtractedImages(t, source, images)
+	})
+
+	t.Run("does not overwrite", func(t *testing.T) {
+		workdir := t.TempDir()
+		path := filepath.Join(workdir, "output.1.jpg")
+		if err := os.WriteFile(path, []byte("existing"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(binary, input)
+		cmd.Dir = workdir
+		if err := cmd.Run(); err == nil {
+			t.Fatal("expected an error for an existing output file")
+		}
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != "existing" {
+			t.Fatalf("existing output changed: %q, %v", got, err)
+		}
+	})
+
+	t.Run("no images", func(t *testing.T) {
+		workdir := t.TempDir()
+		empty := filepath.Join(dir, "empty.mpo")
+		if err := os.WriteFile(empty, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(binary, empty)
+		cmd.Dir = workdir
+		output, err := cmd.CombinedOutput()
+		if err == nil || !bytes.Contains(output, []byte("No images found")) {
+			t.Fatalf("expected no images error, got %v: %s", err, output)
+		}
+		entries, err := os.ReadDir(workdir)
+		if err != nil || len(entries) != 0 {
+			t.Fatalf("unexpected output files: %v, %v", entries, err)
+		}
+	})
+}

@@ -27,9 +27,20 @@ https://github.com/donatj/mpo/releases
 ```bash
 go install github.com/donatj/mpo/cmd/mpo2img@latest
 go install github.com/donatj/mpo/cmd/img2mpo@latest
+go install github.com/donatj/mpo/cmd/mpoextract@latest
 ```
 
 ## CLI Usage
+
+### mpoextract
+
+Extract the original JPEG frames from an MPO file:
+
+```bash
+mpoextract input.mpo
+```
+
+The command writes `output.1.jpg`, `output.2.jpg`, and so on in the current directory. It does not overwrite existing files.
 
 ### mpo2img
 
