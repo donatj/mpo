@@ -16,7 +16,7 @@
 //
 //   - DecodeAll  – extract every JPEG frame present in an MPO.
 //   - EncodeAll  – write a Baseline‑MP MPO from a slice of image.Image.
-//   - ConvertToStereo   – merge the first two frames side‑by‑side.
+//   - ConvertToStereo and ConvertToStereoReverse – merge all frames side by side.
 //   - ConvertToAnaglyph – create red/cyan or similar anaglyphs.
 //
 // EncodeAll produces only the subset required for a Baseline‑MP file: the

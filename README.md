@@ -42,7 +42,7 @@ Usage: mpo2img <mpofile>
 Convert a Multi-Picture Object (MPO) file to an image.
 
   -format string
-        Output format [stereo|red-cyan|cyan-red|red-green|green-red] (default "stereo")
+        Output format [stereo|stereo-reverse|red-cyan|cyan-red|red-green|green-red] (default "stereo")
   -help
         Displays this text
   -outfile string

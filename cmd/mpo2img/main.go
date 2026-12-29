@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	format = flag.String("format", "stereo", "Output format [stereo|red-cyan|cyan-red|red-green|green-red]")
+	format = flag.String("format", "stereo", "Output format [stereo|stereo-reverse|red-cyan|cyan-red|red-green|green-red]")
 	output = flag.String("outfile", "output.jpg", "Output filename")
 )
 
@@ -47,6 +47,8 @@ func main() {
 	switch *format {
 	case "stereo":
 		img = m.ConvertToStereo()
+	case "stereo-reverse":
+		img = m.ConvertToStereoReverse()
 	case "red-cyan":
 		img, err = m.ConvertToAnaglyph(mpo.RedCyan)
 		if err != nil {

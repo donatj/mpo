@@ -30,6 +30,34 @@ func TestConvertToStereo(t *testing.T) {
 	}
 }
 
+func TestConvertToStereoReverse(t *testing.T) {
+	colors := []color.RGBA{{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}}
+	images := make([]image.Image, len(colors))
+	for i, c := range colors {
+		img := image.NewRGBA(image.Rect(0, 0, i+1, 1))
+		for x := 0; x <= i; x++ {
+			img.Set(x, 0, c)
+		}
+		images[i] = img
+	}
+
+	m := &mpo.MPO{Image: images}
+	stereo := m.ConvertToStereoReverse()
+	if got, want := stereo.Bounds(), image.Rect(0, 0, 6, 1); got != want {
+		t.Fatalf("bounds = %v, want %v", got, want)
+	}
+	for x, want := range []color.RGBA{colors[2], colors[2], colors[2], colors[1], colors[1], colors[0]} {
+		if got := stereo.At(x, 0); got != want {
+			t.Errorf("pixel %d,0 = %v, want %v", x, got, want)
+		}
+	}
+	for i, want := range colors {
+		if got := m.Image[i].At(0, 0); got != want {
+			t.Errorf("source image %d = %v, want %v", i, got, want)
+		}
+	}
+}
+
 func TestConvertToAnaglyph_UnsupportedCount(t *testing.T) {
 	// Only one frame => error
 	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
