@@ -1,9 +1,12 @@
 package main
 
 import (
+	"archive/tar"
+	"bytes"
 	"errors"
 	"image"
 	"image/jpeg"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -54,5 +57,54 @@ func TestFramesClosesInputs(t *testing.T) {
 	}
 	if _, err := second.Read(make([]byte, 1)); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("second input should be closed after break, got %v", err)
+	}
+}
+
+func TestWritersAcceptFrameIterator(t *testing.T) {
+	for _, format := range []string{"sequential-jpg", "tar"} {
+		t.Run(format, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			wantErr := errors.New("input error")
+			images := func(yield func(mpo.JPEGFrame, error) bool) {
+				if yield(bytes.NewReader([]byte("frame data")), nil) {
+					yield(nil, wantErr)
+				}
+			}
+			var err error
+			if format == "tar" {
+				err = writeTar(images, false)
+			} else {
+				err = writeSequential(images)
+			}
+			if !errors.Is(err, wantErr) {
+				t.Fatalf("expected input error, got %v", err)
+			}
+
+			var data []byte
+			if format == "tar" {
+				f, err := os.Open("output.tar")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer f.Close()
+				archive := tar.NewReader(f)
+				header, err := archive.Next()
+				if err != nil || header.Name != "output.1.jpg" {
+					t.Fatalf("read archive entry: %v, %v", header, err)
+				}
+				data, err = io.ReadAll(archive)
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				data, err = os.ReadFile("output.1.jpg")
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if string(data) != "frame data" {
+				t.Fatalf("output = %q, want frame data", data)
+			}
+		})
 	}
 }

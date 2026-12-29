@@ -29,14 +29,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	inputFrames := frames(flag.Args())
 	var err error
 	switch *format {
 	case "sequential-jpg":
-		err = writeSequential(flag.Args())
+		err = writeSequential(inputFrames)
 	case "tar":
-		err = writeTar(flag.Args(), false)
+		err = writeTar(inputFrames, false)
 	case "tar-":
-		err = writeTar(flag.Args(), true)
+		err = writeTar(inputFrames, true)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -88,9 +89,9 @@ func copyFrame(w io.Writer, image mpo.JPEGFrame) error {
 	return err
 }
 
-func writeSequential(paths []string) error {
+func writeSequential(images iter.Seq2[mpo.JPEGFrame, error]) error {
 	index := 0
-	for image, err := range frames(paths) {
+	for image, err := range images {
 		if err != nil {
 			return err
 		}
@@ -112,7 +113,7 @@ func writeSequential(paths []string) error {
 	return nil
 }
 
-func writeTar(paths []string, stdout bool) error {
+func writeTar(images iter.Seq2[mpo.JPEGFrame, error], stdout bool) error {
 	name := "output.tar"
 	if stdout {
 		name = "standard output"
@@ -121,7 +122,7 @@ func writeTar(paths []string, stdout bool) error {
 	var tw *tar.Writer
 	var err error
 	index := 0
-	for image, frameErr := range frames(paths) {
+	for image, frameErr := range images {
 		if frameErr != nil {
 			err = frameErr
 			break
