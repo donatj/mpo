@@ -5,14 +5,17 @@ import (
 	"fmt"
 	"image"
 	"image/jpeg"
+	"image/png"
 	"os"
 
 	"github.com/donatj/mpo"
 )
 
 var (
-	format = flag.String("format", "stereo", "Output format [stereo|stereo-reverse|red-cyan|cyan-red|red-green|green-red]")
-	output = flag.String("outfile", "output.jpg", "Output filename (- for standard output)")
+	format      = flag.String("format", "stereo", "Output format [stereo|stereo-reverse|red-cyan|cyan-red|red-green|green-red]")
+	imageFormat = flag.String("image-format", "jpg", "Image format [jpg|png]")
+	output      = flag.String("outfile", "", "Output filename (- for standard output; default output.<image-format>)")
+	quality     = flag.Int("quality", 90, "JPEG quality [1-100] (ignored for PNG)")
 )
 
 func init() {
@@ -28,6 +31,15 @@ func init() {
 		fmt.Fprintln(os.Stderr, "Error: Exactly one MPO file is required.")
 		flag.Usage()
 		os.Exit(2)
+	}
+
+	if *imageFormat != "jpg" && *imageFormat != "png" {
+		fmt.Fprintf(os.Stderr, "Unknown image format: %s\n", *imageFormat)
+		os.Exit(1)
+	}
+
+	if *output == "" {
+		*output = "output." + *imageFormat
 	}
 }
 
@@ -77,8 +89,14 @@ func main() {
 		}
 	}
 
-	if err = jpeg.Encode(f, img, nil); err != nil {
-		fmt.Fprintf(os.Stderr, "Error encoding JPEG: %v\n", err)
+	switch *imageFormat {
+	case "jpg":
+		err = jpeg.Encode(f, img, &jpeg.Options{Quality: *quality})
+	case "png":
+		err = png.Encode(f, img)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error encoding image: %v\n", err)
 		os.Exit(1)
 	}
 	if *output != "-" {
