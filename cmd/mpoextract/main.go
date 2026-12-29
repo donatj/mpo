@@ -16,6 +16,7 @@ func main() {
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: %s [options] <mpofile> [<mpofile> ...]\n\n", os.Args[0])
 		fmt.Fprintln(os.Stderr, "Extract JPEG images from one or more MPO files.")
+		fmt.Fprintln(os.Stderr, "Use - to read from standard input.")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -69,12 +70,19 @@ func frames(paths []string) iter.Seq2[outputFrame, error] {
 }
 
 func yieldFile(path string, yield func(mpo.JPEGFrame, error) bool) bool {
-	input, err := os.Open(path)
-	if err != nil {
-		yield(nil, fmt.Errorf("opening %s: %w", path, err))
-		return false
+	var input io.Reader
+	if path == "-" {
+		// Read standard input sequentially, even when it supports io.ReaderAt.
+		input = struct{ io.Reader }{os.Stdin}
+	} else {
+		f, err := os.Open(path)
+		if err != nil {
+			yield(nil, fmt.Errorf("opening %s: %w", path, err))
+			return false
+		}
+		defer f.Close()
+		input = f
 	}
-	defer input.Close()
 
 	images, err := mpo.ExtractAll(input)
 	if err != nil {

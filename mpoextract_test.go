@@ -121,10 +121,26 @@ func TestMPOExtractCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, format := range []string{"sequential-jpg", "tar", "tar-"} {
-		t.Run("multiple inputs "+format, func(t *testing.T) {
+	for _, tc := range []struct{ format, mode string }{
+		{"sequential-jpg", "files"}, {"sequential-jpg", "stdin first"}, {"sequential-jpg", "stdin last"},
+		{"tar", "files"}, {"tar", "stdin first"}, {"tar", "stdin last"},
+		{"tar-", "files"}, {"tar-", "stdin first"}, {"tar-", "stdin last"},
+	} {
+		format, mode := tc.format, tc.mode
+		t.Run("multiple inputs "+format+" "+mode, func(t *testing.T) {
 			workdir := t.TempDir()
-			cmd := exec.Command(binary, "-format", format, input, secondInput)
+			inputs := []string{input, secondInput}
+			if mode == "stdin first" {
+				inputs[0] = "-"
+			} else if mode == "stdin last" {
+				inputs[1] = "-"
+			}
+			cmd := exec.Command(binary, "-format", format, inputs[0], inputs[1])
+			if mode == "stdin first" {
+				cmd.Stdin = bytes.NewReader(source)
+			} else if mode == "stdin last" {
+				cmd.Stdin = bytes.NewReader(second.Bytes())
+			}
 			cmd.Dir = workdir
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
@@ -183,6 +199,45 @@ func TestMPOExtractCommand(t *testing.T) {
 			if got := bytes.Join(images, nil); !bytes.Equal(got, want) {
 				t.Error("frames do not match the input files in order")
 			}
+		})
+	}
+
+	for _, kind := range []string{"pipe", "file"} {
+		t.Run("repeated standard input "+kind, func(t *testing.T) {
+			cmd := exec.Command(binary, "-format", "tar-", "-", "-")
+			cmd.Dir = t.TempDir()
+			if kind == "pipe" {
+				cmd.Stdin = bytes.NewReader(source)
+			} else {
+				f, err := os.Open(input)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer f.Close()
+				cmd.Stdin = f
+			}
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout = &stdout
+			cmd.Stderr = &stderr
+			if err := cmd.Run(); err == nil || !bytes.Contains(stderr.Bytes(), []byte("no images found in -")) {
+				t.Fatalf("expected exhausted input error, got %v: %s", err, stderr.String())
+			}
+			archive := tar.NewReader(bytes.NewReader(stdout.Bytes()))
+			var images [][]byte
+			for i := 0; i < 3; i++ {
+				if _, err := archive.Next(); err != nil {
+					t.Fatalf("read entry %d: %v", i+1, err)
+				}
+				data, err := io.ReadAll(archive)
+				if err != nil {
+					t.Fatal(err)
+				}
+				images = append(images, data)
+			}
+			if _, err := archive.Next(); err != io.EOF {
+				t.Fatalf("expected end of archive, got %v", err)
+			}
+			checkExtractedImages(t, source, images)
 		})
 	}
 
