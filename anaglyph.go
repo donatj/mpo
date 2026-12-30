@@ -21,6 +21,12 @@ const (
 
 	// GreenRed is Green on left eye, red on right
 	GreenRed
+
+	// GreenMagenta is green on the left eye, magenta on the right.
+	GreenMagenta
+
+	// MagentaGreen is magenta on the left eye, green on the right.
+	MagentaGreen
 )
 
 // ErrInvalidImageCount indicates that incorrect number of images were found
@@ -62,13 +68,9 @@ func (m *MPO) ConvertToAnaglyph(ct colorType) (image.Image, error) {
 			lr, lg, lb, _ := left.At(x, y).RGBA()
 			rr, rg, rb, _ := right.At(x, y).RGBA()
 
-			lgs := (((float32(lr) / 65535) * .229) * 65535) +
-				(((float32(lg) / 65535) * .587) * 65535) +
-				(((float32(lb) / 65535) * .144) * 65535)
+			lgs := float32(lr)*.299 + float32(lg)*.587 + float32(lb)*.114
 
-			rgs := (((float32(rr) / 65535) * .229) * 65535) +
-				(((float32(rg) / 65535) * .587) * 65535) +
-				(((float32(rb) / 65535) * .144) * 65535)
+			rgs := float32(rr)*.299 + float32(rg)*.587 + float32(rb)*.114
 
 			var c color.RGBA64
 			switch ct {
@@ -90,14 +92,28 @@ func (m *MPO) ConvertToAnaglyph(ct colorType) (image.Image, error) {
 				c = color.RGBA64{
 					R: uint16(lgs),
 					G: uint16(rgs),
-					B: 65535 / 2,
+					B: 0,
 					A: 65535,
 				}
 			case GreenRed:
 				c = color.RGBA64{
 					R: uint16(rgs),
 					G: uint16(lgs),
-					B: 65535 / 2,
+					B: 0,
+					A: 65535,
+				}
+			case GreenMagenta:
+				c = color.RGBA64{
+					R: uint16(rr),
+					G: uint16(lgs),
+					B: uint16(rb),
+					A: 65535,
+				}
+			case MagentaGreen:
+				c = color.RGBA64{
+					R: uint16(lr),
+					G: uint16(rgs),
+					B: uint16(lb),
 					A: 65535,
 				}
 			default:

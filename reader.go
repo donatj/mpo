@@ -15,14 +15,14 @@
 // The package offers:
 //
 //   - DecodeAll  – extract every JPEG frame present in an MPO.
-//   - EncodeAll  – write a Baseline‑MP MPO from a slice of image.Image.
-//   - ConvertToStereo   – merge the first two frames side‑by‑side.
+//   - ExtractAll – extract the original JPEG data for every frame.
+//   - EncodeAll  – write an MPO from a slice of image.Image.
+//   - ConvertToStereo and ConvertToStereoReverse – merge all frames side by side.
 //   - ConvertToAnaglyph – create red/cyan or similar anaglyphs.
 //
-// EncodeAll produces only the subset required for a Baseline‑MP file: the
-// first frame is flagged as the representative image and is given MP type
-// 0x00030000. DecodeAll imposes no such restriction and simply returns every
-// JPEG it finds.
+// EncodeAll marks the first frame as representative. It assigns the undefined
+// MP type to every frame because no relationship between images is specified.
+// DecodeAll returns every JPEG it finds.
 //
 // # Nintendo 3DS Support
 //
@@ -46,11 +46,13 @@
 package mpo
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"image"
 	"image/jpeg"
 	"io"
+	"os"
 )
 
 // ErrNoImages indicates that no images were found in the specified file.
@@ -81,6 +83,14 @@ type MPO struct {
 	Nintendo *NintendoMetadata
 }
 
+// JPEGFrame provides access to the original JPEG data of one frame.
+type JPEGFrame interface {
+	io.Reader
+	io.ReaderAt
+	io.Seeker
+	Size() int64
+}
+
 const (
 	mpojpgMKR  = 0xFF
 	mpojpgSOI  = 0xD8 // Start of Image
@@ -88,96 +98,180 @@ const (
 	mpojpgAPP2 = 0xE2 // APP2 marker
 )
 
-// DecodeAll reads an MPO image from r and returns the sequential frames
-func DecodeAll(rr io.Reader) (*MPO, error) {
+// sequentialFile hides ReaderAt for non-regular files. An *os.File implements
+// ReaderAt even when it refers to a pipe or terminal, where ReadAt fails.
+// Hiding it lets jpegSections read and buffer the input sequentially.
+func sequentialFile(r io.Reader) io.Reader {
+	f, ok := r.(*os.File)
+	if !ok {
+		return r
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		return struct{ io.Reader }{r}
+	}
+	return r
+}
+
+// jpegSections finds the JPEG frames in an MPO image.
+func jpegSections(rr io.Reader, nintendo **NintendoMetadata) ([]*io.SectionReader, error) {
+	rr = sequentialFile(rr)
 	var rAt io.ReaderAt
-	var rawData []byte
 	if ra, ok := rr.(io.ReaderAt); ok {
 		rAt = ra
-		// Try to read the data to parse Nintendo metadata
-		// For ReaderAt, we need to read the full content
-		if seeker, ok := rr.(io.Seeker); ok {
-			// Save current position
-			if pos, err := seeker.Seek(0, io.SeekCurrent); err == nil {
-				// Read all data
-				if buf, err := io.ReadAll(rr); err == nil {
-					rawData = buf
-					// Restore position
-					seeker.Seek(pos, io.SeekStart)
-				}
-			}
-		}
 	} else {
 		// fallback: buffer entire data (for readers that lack ReaderAt)
 		buf, err := io.ReadAll(rr)
 		if err != nil {
 			return nil, err
 		}
-		rawData = buf
 		rAt = bytes.NewReader(buf)
 	}
 
 	r := io.NewSectionReader(rAt, 0, 1<<63-1)
 
-	sectReaders := make([]*io.SectionReader, 0)
-	readData := make([]byte, 1)
+	input := bufio.NewReader(r)
+	sections := make([]*io.SectionReader, 0)
+	var offset, start int64
+	inFrame := false
 
-	var (
-		depth    uint8
-		imgStart int64
-		loc      int64
-	)
+	readByte := func() (byte, error) {
+		b, err := input.ReadByte()
+		if err == nil {
+			offset++
+		}
+		return b, err
+	}
 
 	for {
-		i1, err := r.Read(readData)
+		b, err := readByte()
 		if err == io.EOF {
-			break
-		} else if err != nil {
+			if inFrame {
+				return nil, io.ErrUnexpectedEOF
+			}
+			return sections, nil
+		}
+		if err != nil {
 			return nil, err
 		}
-		loc += int64(i1)
+		if b != mpojpgMKR {
+			continue
+		}
 
-		if readData[0] == mpojpgMKR {
-			i2, err := r.Read(readData)
+		// JPEG markers may contain repeated 0xff fill bytes.
+		var marker byte
+		for {
+			marker, err = readByte()
+			if err == io.EOF && inFrame {
+				return nil, io.ErrUnexpectedEOF
+			}
 			if err == io.EOF {
-				break
-			} else if err != nil {
+				return sections, nil
+			}
+			if err != nil {
 				return nil, err
 			}
-			loc += int64(i2)
-
-			if readData[0] == mpojpgSOI {
-				if depth == 0 {
-					imgStart = loc - 2
-				}
-
-				depth++
-			} else if readData[0] == mpojpgEOI {
-				depth--
-				if depth == 0 {
-					sectReaders = append(sectReaders, io.NewSectionReader(r, imgStart, loc))
-				}
-
+			if marker != mpojpgMKR {
+				break
 			}
 		}
+
+		if !inFrame {
+			if marker == mpojpgSOI {
+				start = offset - 2
+				inFrame = true
+			}
+			continue
+		}
+
+		switch {
+		case marker == 0x00, marker == 0x01, marker >= 0xd0 && marker <= 0xd7:
+			// Stuffed 0xff bytes, TEM, and restart markers have no length.
+			continue
+		case marker == mpojpgSOI:
+			return nil, jpeg.FormatError("unexpected start of image")
+		case marker == mpojpgEOI:
+			sections = append(sections, io.NewSectionReader(r, start, offset-start))
+			inFrame = false
+		default:
+			// Skip marker payloads so metadata bytes cannot be mistaken for markers.
+			var lengthBytes [2]byte
+			n, err := io.ReadFull(input, lengthBytes[:])
+			offset += int64(n)
+			if err == io.EOF || err == io.ErrUnexpectedEOF {
+				return nil, io.ErrUnexpectedEOF
+			}
+			if err != nil {
+				return nil, err
+			}
+			length := int64(lengthBytes[0])<<8 | int64(lengthBytes[1])
+			if length < 2 {
+				return nil, jpeg.FormatError("invalid marker length")
+			}
+			if marker == mpojpgAPP2 && nintendo != nil && *nintendo == nil {
+				payload := make([]byte, length-2)
+				n, err := io.ReadFull(input, payload)
+				offset += int64(n)
+				if err == io.EOF || err == io.ErrUnexpectedEOF {
+					return nil, io.ErrUnexpectedEOF
+				}
+				if err != nil {
+					return nil, err
+				}
+				if len(payload) >= 4 && string(payload[:4]) == "NINT" {
+					*nintendo = &NintendoMetadata{Raw: payload[4:]}
+				}
+				continue
+			}
+			nSkipped, err := io.CopyN(io.Discard, input, length-2)
+			offset += nSkipped
+			if err == io.EOF || err == io.ErrUnexpectedEOF {
+				return nil, io.ErrUnexpectedEOF
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+}
+
+// ExtractAll returns a reader for the original JPEG data of each frame.
+// ExtractAll buffers input that lacks io.ReaderAt and non-regular *os.File
+// inputs. Other inputs must remain available and unchanged while the returned
+// frames are in use.
+func ExtractAll(r io.Reader) ([]JPEGFrame, error) {
+	sections, err := jpegSections(r, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	images := make([]JPEGFrame, 0, len(sections))
+	for _, section := range sections {
+		images = append(images, section)
+	}
+	return images, nil
+}
+
+// DecodeAll reads an MPO image from r and returns the sequential frames
+func DecodeAll(rr io.Reader) (*MPO, error) {
+	var nintendo *NintendoMetadata
+	sections, err := jpegSections(rr, &nintendo)
+	if err != nil {
+		return nil, err
 	}
 
 	m := &MPO{
-		Image: make([]image.Image, 0),
+		Image:    make([]image.Image, 0),
+		Nintendo: nintendo,
 	}
 
-	for _, s := range sectReaders {
+	for _, s := range sections {
 		img, err := jpeg.Decode(s)
 		if err != nil {
 			return nil, err
 		}
 
 		m.Image = append(m.Image, img)
-	}
-
-	// Parse Nintendo metadata if we have raw data
-	if len(rawData) > 0 {
-		m.Nintendo = parseNintendoMetadata(rawData)
 	}
 
 	return m, nil
@@ -216,53 +310,6 @@ func DecodeConfig(r io.Reader) (image.Config, error) {
 		Width:      all.Image[0].Bounds().Max.X,
 		Height:     all.Image[0].Bounds().Max.Y,
 	}, nil
-}
-
-// parseNintendoMetadata scans the raw data for APP2/NINT segments and extracts Nintendo metadata.
-// Returns nil if no Nintendo metadata is found.
-func parseNintendoMetadata(data []byte) *NintendoMetadata {
-	// Scan for APP2 markers with NINT identifier
-	pos := 0
-	for pos < len(data)-8 {
-		// Look for FF E2 (APP2 marker)
-		if data[pos] == mpojpgMKR && pos+1 < len(data) && data[pos+1] == mpojpgAPP2 {
-			// Read segment length (big-endian)
-			if pos+3 >= len(data) {
-				break
-			}
-			segLen := int(data[pos+2])<<8 | int(data[pos+3])
-			if segLen < 2 || pos+2+segLen > len(data) {
-				pos++
-				continue
-			}
-
-			// Check if this is a NINT segment
-			if pos+8 <= len(data) &&
-				data[pos+4] == 'N' && data[pos+5] == 'I' &&
-				data[pos+6] == 'N' && data[pos+7] == 'T' {
-				// Found Nintendo metadata
-				// Extract the data after "NINT" identifier (4 bytes) up to segment length
-				dataStart := pos + 8
-				dataEnd := pos + 2 + segLen
-				if dataEnd > len(data) {
-					dataEnd = len(data)
-				}
-
-				raw := make([]byte, dataEnd-dataStart)
-				copy(raw, data[dataStart:dataEnd])
-
-				return &NintendoMetadata{
-					Raw: raw,
-				}
-			}
-
-			pos += 2 + segLen
-		} else {
-			pos++
-		}
-	}
-
-	return nil
 }
 
 func init() {

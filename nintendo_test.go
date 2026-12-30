@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"io"
 	"testing"
 
 	"github.com/donatj/mpo"
@@ -101,12 +102,8 @@ func TestNintendoMetadata_Present(t *testing.T) {
 	decoded, err := mpo.DecodeAll(bytes.NewReader(buf.Bytes()))
 	// We expect this might fail during JPEG decode, but we should still get Nintendo metadata
 	if err != nil {
-		// If JPEG decoding fails, that's okay for this test - we're testing metadata parsing
-		// Let's verify the error is JPEG-related and try a different approach
+		// If JPEG decoding fails, the minimal JPEG cannot be used for this test.
 		t.Logf("JPEG decode failed (expected for minimal JPEG): %v", err)
-
-		// Test with a real encoded JPEG instead
-		testWithRealJPEG(t)
 		return
 	}
 
@@ -120,8 +117,8 @@ func TestNintendoMetadata_Present(t *testing.T) {
 	}
 }
 
-// testWithRealJPEG creates a test with a real JPEG that has Nintendo metadata injected
-func testWithRealJPEG(t *testing.T) {
+// TestNintendoMetadataRealJPEG tests a real JPEG with Nintendo metadata injected.
+func TestNintendoMetadataRealJPEG(t *testing.T) {
 	// Create a real JPEG first
 	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
 	for x := 0; x < 2; x++ {
@@ -156,23 +153,56 @@ func testWithRealJPEG(t *testing.T) {
 	// Add rest of JPEG
 	withNintendo.Write(jpegBytes[2:])
 
-	// Decode
-	decoded, err := mpo.DecodeAll(bytes.NewReader(withNintendo.Bytes()))
+	for _, tc := range []struct {
+		name string
+		r    io.Reader
+	}{
+		{"reader and seeker", bytes.NewReader(withNintendo.Bytes())},
+		{"reader only", struct{ io.Reader }{bytes.NewReader(withNintendo.Bytes())}},
+		{"reader at without seeker", struct {
+			io.Reader
+			io.ReaderAt
+		}{bytes.NewReader(withNintendo.Bytes()), bytes.NewReader(withNintendo.Bytes())}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			decoded, err := mpo.DecodeAll(tc.r)
+			if err != nil {
+				t.Fatalf("DecodeAll failed: %v", err)
+			}
+
+			if decoded.Nintendo == nil {
+				t.Fatal("expected Nintendo metadata to be present")
+			}
+
+			if !bytes.Equal(decoded.Nintendo.Raw, nintData) {
+				t.Errorf("Nintendo metadata mismatch: got %q, want %q", decoded.Nintendo.Raw, nintData)
+			}
+
+			if len(decoded.Image) != 1 {
+				t.Errorf("expected 1 image, got %d", len(decoded.Image))
+			}
+		})
+	}
+}
+
+func TestNintendoMetadataRespectsMarkerBoundaries(t *testing.T) {
+	first := markerTestJPEG(t, color.RGBA{255, 0, 0, 255})
+	second := markerTestJPEG(t, color.RGBA{0, 0, 255, 255})
+	fake := []byte{0xff, 0xe2, 0, 7, 'N', 'I', 'N', 'T', 'x'}
+	app1 := append([]byte{0xff, 0xe1, 0, byte(len(fake) + 2)}, fake...)
+	first = append(append(bytes.Clone(first[:2]), app1...), first[2:]...)
+	nint := []byte{0xff, 0xe2, 0, 7, 'N', 'I', 'N', 'T', 'y'}
+	second = append(append(bytes.Clone(second[:2]), nint...), second[2:]...)
+
+	decoded, err := mpo.DecodeAll(bytes.NewReader(append(first, second...)))
 	if err != nil {
-		t.Fatalf("DecodeAll failed: %v", err)
+		t.Fatal(err)
 	}
-
-	if decoded.Nintendo == nil {
-		t.Fatal("expected Nintendo metadata to be present")
+	if decoded.Nintendo == nil || !bytes.Equal(decoded.Nintendo.Raw, []byte("y")) {
+		t.Fatalf("unexpected Nintendo metadata: %+v", decoded.Nintendo)
 	}
-
-	if !bytes.Equal(decoded.Nintendo.Raw, nintData) {
-		t.Errorf("Nintendo metadata mismatch: got %q, want %q", decoded.Nintendo.Raw, nintData)
-	}
-
-	// Verify we still got the image
-	if len(decoded.Image) != 1 {
-		t.Errorf("expected 1 image, got %d", len(decoded.Image))
+	if len(decoded.Image) != 2 {
+		t.Fatalf("got %d images, want 2", len(decoded.Image))
 	}
 }
 

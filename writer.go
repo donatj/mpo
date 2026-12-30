@@ -8,7 +8,7 @@ import (
 	"io"
 )
 
-// EncodeAll encodes all images in m into a Baseline‑MP MPO and writes it to w.
+// EncodeAll encodes all images in m into an MPO and writes it to w.
 func EncodeAll(w io.Writer, m *MPO, o *jpeg.Options) error {
 	if o == nil {
 		o = &jpeg.Options{Quality: 90}
@@ -37,12 +37,13 @@ func EncodeAll(w io.Writer, m *MPO, o *jpeg.Options) error {
 	// ── build MPF segment once we know its size --------------------------------
 	tmp, _ := buildMPFSegment(make([]uint32, len(sizes)), sizes)
 	mpfSize := len(tmp)
+	sizes[0] += uint32(mpfSize)
 
 	// offsets are relative to MP Endian field (see spec §5.2.3.3.3)
 	jfifLen := uint32(findJFIFEnd(first[2:])) // 0 if none
 	posEndian := uint32(2) + jfifLen + 8      // SOI + JFIF + 8 bytes
 	offsets := make([]uint32, len(bufs))
-	filePos := uint32(len(first)) + uint32(mpfSize) // size of first JPEG + MPF
+	filePos := sizes[0] // size of first JPEG including MPF
 	for i := 1; i < len(bufs); i++ {
 		offsets[i] = filePos - posEndian
 		filePos += uint32(len(bufs[i]))
@@ -90,7 +91,7 @@ const (
 
 const (
 	flagRepresentative = 0x20000000
-	mpTypeBaseline     = 0x00030000 // Baseline MP primary image
+	mpTypeUndefined    = 0x00000000 // No relationship between images is specified.
 )
 
 // buildMPFSegment constructs a valid APP2/MPF segment.
@@ -140,7 +141,7 @@ func buildMPFSegment(offsets, sizes []uint32) ([]byte, error) {
 
 	// ── MP Entry array ―――――――――――――――――――――――――――――――――――――――――――――――――――
 	for i := range offsets {
-		attr := mpTypeBaseline
+		attr := mpTypeUndefined
 		if i == 0 {
 			attr |= flagRepresentative
 		}

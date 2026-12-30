@@ -18,7 +18,7 @@ import (
 )
 
 var (
-	output  = flag.String("outfile", "output.mpo", "Output filename")
+	output  = flag.String("outfile", "output.mpo", "Output filename (- for standard output)")
 	quality = flag.Int("quality", 90, "JPEG quality [0-100]")
 )
 
@@ -27,6 +27,7 @@ func init() {
 		fmt.Fprintf(os.Stderr, "Usage: %s <imagefile> [<imagefile> ...]\n\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "Convert one or more images to a Multi-Picture Object (MPO) file.\n\n")
 		fmt.Fprintf(os.Stderr, "Supported image formats: JPEG, PNG, GIF, BMP, TIFF, WebP\n\n")
+		fmt.Fprintf(os.Stderr, "Use - to read an image from standard input.\n\n")
 		flag.PrintDefaults()
 	}
 
@@ -42,14 +43,18 @@ func init() {
 func main() {
 	images := make([]image.Image, 0, flag.NArg())
 	for _, arg := range flag.Args() {
-		f, err := os.Open(arg)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error opening %s: %v\n", arg, err)
-			os.Exit(1)
+		input := os.Stdin
+		if arg != "-" {
+			f, err := os.Open(arg)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error opening %s: %v\n", arg, err)
+				os.Exit(1)
+			}
+			defer f.Close()
+			input = f
 		}
-		defer f.Close()
 
-		img, _, err := image.Decode(f)
+		img, _, err := image.Decode(input)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error decoding %s: %v\n", arg, err)
 			os.Exit(1)
@@ -63,16 +68,25 @@ func main() {
 		os.Exit(1)
 	}
 
-	f, err := os.Create(*output)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error creating output file: %v\n", err)
-		os.Exit(1)
+	f := os.Stdout
+	if *output != "-" {
+		var err error
+		f, err = os.Create(*output)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error creating output file: %v\n", err)
+			os.Exit(1)
+		}
 	}
-	defer f.Close()
 
-	err = mpo.EncodeAll(f, &mpo.MPO{Image: images}, &jpeg.Options{Quality: *quality})
+	err := mpo.EncodeAll(f, &mpo.MPO{Image: images}, &jpeg.Options{Quality: *quality})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error encoding MPO: %v\n", err)
 		os.Exit(1)
+	}
+	if *output != "-" {
+		if err := f.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "Error closing output file: %v\n", err)
+			os.Exit(1)
+		}
 	}
 }

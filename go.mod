@@ -1,7 +1,5 @@
 module github.com/donatj/mpo
 
-go 1.24.0
+go 1.27
 
-toolchain go1.24.1
-
-require golang.org/x/image v0.33.0
+require golang.org/x/image v0.49.0
