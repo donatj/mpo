@@ -24,12 +24,20 @@
 // MP type to every frame because no relationship between images is specified.
 // DecodeAll returns every JPEG it finds.
 //
+// # Nintendo 3DS Support
+//
+// DecodeAll optionally parses Nintendo 3DS-specific metadata from APP2/NINT
+// segments when present. This metadata is stored in the MPO.Nintendo field
+// and can be accessed using the HasNintendoMetadata() method. The raw bytes
+// are preserved for custom parsing of Nintendo-specific stereoscopic parameters.
+//
 // Specification references:
 //
 //   - CIPA DC‑X007:2012 – Multi‑Picture Format (MPF)
 //     https://www.cipa.jp/std/documents/e/DC-007-2012_E.pdf
 //   - ISO/IEC 10918‑1 – JPEG Baseline coding and marker layout.
 //   - JFIF 1.02 – APP0/JFIF segment details.
+//   - Nintendo 3DS MPO Format – https://3dbrew.org/wiki/MPO
 //
 // Offsets in the MP Image List are measured relative to the TIFF endian
 // marker inside the APP2/MPF segment, as required by DC‑X007 §5.2.3.3.
@@ -50,9 +58,29 @@ import (
 // ErrNoImages indicates that no images were found in the specified file.
 var ErrNoImages = errors.New("no images found in mpo image")
 
+// NintendoMetadata contains Nintendo 3DS-specific metadata from APP2/NINT segments.
+// This is optional metadata that may be present in MPO files created by Nintendo 3DS cameras.
+//
+// Nintendo 3DS cameras embed proprietary stereoscopic metadata in APP2 segments with
+// the "NINT" identifier. This metadata can include parallax settings, camera calibration
+// data, and 3D effect parameters.
+//
+// Reference: https://3dbrew.org/wiki/MPO
+type NintendoMetadata struct {
+	// Raw contains the raw bytes of the NINT segment data (after the "NINT" identifier)
+	Raw []byte
+}
+
+// HasNintendoMetadata returns true if the MPO contains Nintendo 3DS-specific metadata.
+func (m *MPO) HasNintendoMetadata() bool {
+	return m.Nintendo != nil && len(m.Nintendo.Raw) > 0
+}
+
 // MPO represents the likely multiple images stored in a MPO file.
 type MPO struct {
 	Image []image.Image
+	// Nintendo contains optional Nintendo 3DS-specific metadata, if present in the file.
+	Nintendo *NintendoMetadata
 }
 
 // JPEGFrame provides access to the original JPEG data of one frame.
@@ -64,9 +92,10 @@ type JPEGFrame interface {
 }
 
 const (
-	mpojpgMKR = 0xFF
-	mpojpgSOI = 0xD8 // Start of Image
-	mpojpgEOI = 0xD9 // End of Image
+	mpojpgMKR  = 0xFF
+	mpojpgSOI  = 0xD8 // Start of Image
+	mpojpgEOI  = 0xD9 // End of Image
+	mpojpgAPP2 = 0xE2 // APP2 marker
 )
 
 // sequentialFile hides ReaderAt for non-regular files. An *os.File implements
@@ -85,7 +114,7 @@ func sequentialFile(r io.Reader) io.Reader {
 }
 
 // jpegSections finds the JPEG frames in an MPO image.
-func jpegSections(rr io.Reader) ([]*io.SectionReader, error) {
+func jpegSections(rr io.Reader, nintendo **NintendoMetadata) ([]*io.SectionReader, error) {
 	rr = sequentialFile(rr)
 	var rAt io.ReaderAt
 	if ra, ok := rr.(io.ReaderAt); ok {
@@ -179,6 +208,21 @@ func jpegSections(rr io.Reader) ([]*io.SectionReader, error) {
 			if length < 2 {
 				return nil, jpeg.FormatError("invalid marker length")
 			}
+			if marker == mpojpgAPP2 && nintendo != nil && *nintendo == nil {
+				payload := make([]byte, length-2)
+				n, err := io.ReadFull(input, payload)
+				offset += int64(n)
+				if err == io.EOF || err == io.ErrUnexpectedEOF {
+					return nil, io.ErrUnexpectedEOF
+				}
+				if err != nil {
+					return nil, err
+				}
+				if len(payload) >= 4 && string(payload[:4]) == "NINT" {
+					*nintendo = &NintendoMetadata{Raw: payload[4:]}
+				}
+				continue
+			}
 			nSkipped, err := io.CopyN(io.Discard, input, length-2)
 			offset += nSkipped
 			if err == io.EOF || err == io.ErrUnexpectedEOF {
@@ -196,7 +240,7 @@ func jpegSections(rr io.Reader) ([]*io.SectionReader, error) {
 // inputs. Other inputs must remain available and unchanged while the returned
 // frames are in use.
 func ExtractAll(r io.Reader) ([]JPEGFrame, error) {
-	sections, err := jpegSections(r)
+	sections, err := jpegSections(r, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -210,13 +254,15 @@ func ExtractAll(r io.Reader) ([]JPEGFrame, error) {
 
 // DecodeAll reads an MPO image from r and returns the sequential frames
 func DecodeAll(rr io.Reader) (*MPO, error) {
-	sections, err := jpegSections(rr)
+	var nintendo *NintendoMetadata
+	sections, err := jpegSections(rr, &nintendo)
 	if err != nil {
 		return nil, err
 	}
 
 	m := &MPO{
-		Image: make([]image.Image, 0),
+		Image:    make([]image.Image, 0),
+		Nintendo: nintendo,
 	}
 
 	for _, s := range sections {
