@@ -21,10 +21,9 @@ func convertToStereo(images iter.Seq2[int, image.Image]) image.Image {
 	mx := 0
 	my := 0
 	for _, i := range images {
-		mx += i.Bounds().Max.X
-		if i.Bounds().Max.Y > my {
-			my = i.Bounds().Max.Y
-		}
+		b := i.Bounds()
+		mx += b.Dx()
+		my = max(my, b.Dy())
 	}
 
 	img := image.NewRGBA(image.Rect(0, 0, mx, my))
@@ -32,11 +31,9 @@ func convertToStereo(images iter.Seq2[int, image.Image]) image.Image {
 	dx := 0
 	for _, i := range images {
 		b := i.Bounds()
-		b = b.Add(image.Point{dx, 0})
-
-		draw.Draw(img, b, i, image.Point{0, 0}, draw.Src)
-
-		dx += i.Bounds().Max.X
+		dst := image.Rect(dx, 0, dx+b.Dx(), b.Dy())
+		draw.Draw(img, dst, i, b.Min, draw.Src)
+		dx += b.Dx()
 	}
 
 	return img

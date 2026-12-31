@@ -58,6 +58,46 @@ func TestConvertToStereoReverse(t *testing.T) {
 	}
 }
 
+func TestConvertToStereoNonzeroBounds(t *testing.T) {
+	red := color.RGBA{255, 0, 0, 255}
+	green := color.RGBA{0, 255, 0, 255}
+	blue := color.RGBA{0, 0, 255, 255}
+	yellow := color.RGBA{255, 255, 0, 255}
+	clear := color.RGBA{}
+
+	left := image.NewRGBA(image.Rect(0, 0, 10, 10)).SubImage(image.Rect(5, 7, 7, 8)).(*image.RGBA)
+	left.Set(5, 7, red)
+	left.Set(6, 7, green)
+	right := image.NewRGBA(image.Rect(-4, -3, -3, -1))
+	right.Set(-4, -3, blue)
+	right.Set(-4, -2, yellow)
+	m := &mpo.MPO{Image: []image.Image{left, right}}
+
+	tests := []struct {
+		name    string
+		convert func() image.Image
+		want    [2][3]color.RGBA
+	}{
+		{"stereo", m.ConvertToStereo, [2][3]color.RGBA{{red, green, blue}, {clear, clear, yellow}}},
+		{"stereo-reverse", m.ConvertToStereoReverse, [2][3]color.RGBA{{blue, red, green}, {yellow, clear, clear}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.convert()
+			if bounds := got.Bounds(); bounds != image.Rect(0, 0, 3, 2) {
+				t.Fatalf("bounds = %v, want (0,0)-(3,2)", bounds)
+			}
+			for y, row := range tc.want {
+				for x, want := range row {
+					if pixel := got.At(x, y); pixel != want {
+						t.Errorf("pixel %d,%d = %v, want %v", x, y, pixel, want)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestConvertToAnaglyph_UnsupportedCount(t *testing.T) {
 	// Only one frame => error
 	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
